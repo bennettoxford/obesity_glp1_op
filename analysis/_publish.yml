@@ -1,0 +1,8 @@
+- source: manuscript.qmd
+  posit-connect-cloud:
+    - id: 01a112ef-276a-50b9-7fac-99fe3afdc42a
+      url: https://connect.posit.cloud/andrewscolm/content/01a112ef-276a-50b9-7fac-99fe3afdc42a
+- source: obesity_ideas.qmd
+  posit-connect-cloud:
+    - id: 01a231ef-d86f-63ec-a572-92094b95abc4
+      url: https://connect.posit.cloud/andrewscolm/content/01a231ef-d86f-63ec-a572-92094b95abc4

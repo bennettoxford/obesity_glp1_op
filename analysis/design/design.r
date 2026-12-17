@@ -1,6 +1,8 @@
 # dates of the NICE guidances for tirzepatide
 date_tirzepatide_ng <- as.Date("2024-12-23")
+date_tirzepatide_enacted <- as.Date("2025-06-01")
 date_tirzepatide_diab <- as.Date("2023-10-25")
+date_price_increase <- as.Date("2025-09-01")
 
 # study dates
 start_date <- as.Date("2023-01-01")

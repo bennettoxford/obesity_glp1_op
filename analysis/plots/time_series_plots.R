@@ -127,6 +127,8 @@ plot_by_icb_sorted_by_region_with_background(
       y_axis_text = add_y_axis_text
     )
   ),
+  width = 100,
+  height = 70,
   line_legend = get_col_pal_legend(palette_names = "icb_3"),
   save_png = T,
   png_filename = here::here("output", "protocol", "tirzepitide_icb_region.png")
@@ -147,10 +149,12 @@ plot_by_icb_sorted_by_region_with_background(
   ),
   line_legend = get_col_pal_legend(palette_names = "tirz_strength_5"),
   save_png = T,
+  width = 110,
+  height = 70,
   png_filename = here::here(
     "output",
     "protocol",
-    "tirzepitide_icb_region_strength.png"
+    "test_tirzepitide_icb_region_strength.png"
   )
 )
 
@@ -168,6 +172,8 @@ plot_by_icb_sorted_by_region_with_background(
   ),
   line_legend = get_col_pal_legend(palette_names = "tirz_strength_5"),
   save_png = T,
+  width = 80,
+  height = 55,
   png_filename = here::here(
     "output",
     "protocol",
@@ -320,6 +326,15 @@ summary_plot <- ggplot(
     alpha = 1,
     linewidth = 1.2
   ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_enacted),
+      linetype = "Made available for weight management"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
   geom_line(
     aes(
       color = color_group,
@@ -335,6 +350,7 @@ summary_plot <- ggplot(
     values = c(
       "NICE Diabetes Guidance" = "dotted",
       "NICE Weight Management Guidance" = "dashed",
+      "Made available for weight management" = "longdash",
       "Mean" = "solid",
       "Median" = "solid",
       "IQR Low" = "dashed",
@@ -343,7 +359,8 @@ summary_plot <- ggplot(
     ),
     breaks = c(
       "NICE Diabetes Guidance",
-      "NICE Weight Management Guidance"
+      "NICE Weight Management Guidance",
+      "Made available for weight management"
     )
   ) +
   scale_linewidth_manual(
@@ -387,7 +404,7 @@ summary_plot <- ggplot(
     alpha = "none"
   ) +
   xlab("") +
-  ylab("Rate per 1000 registered patients")
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients")
 
 summary_plot
 
@@ -459,7 +476,7 @@ all_england_plot <- ggplot(
     alpha = "none"
   ) +
   xlab("") +
-  ylab("Rate per 1000 registered patients")
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients")
 
 all_england_plot
 
@@ -577,7 +594,7 @@ all_england_plot_qof_B <- ggplot(
     axis.title.y = element_text(size = text_size)
   ) +
   xlab("") +
-  ylab("Rate per 1000 registered patients")
+  ylab("Tirzepatide prescribing rate per 1,000 patients on the QOF register")
 
 all_england_plot_qof_B
 
@@ -743,7 +760,7 @@ summary_plot_qof <- ggplot(
     alpha = "none"
   ) +
   xlab("") +
-  ylab("Rate per 1000 registered patients")
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients")
 
 summary_plot_qof
 
@@ -818,7 +835,7 @@ ob_reg_plot <- ggplot(
     alpha = "none"
   ) +
   xlab("Obesity register size") +
-  ylab("Tirzepatide prescribing rate per 1000 registered patients")
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients")
 
 ob_reg_plot
 
@@ -873,8 +890,8 @@ plot_tirzepatide_qof_practice <- ggplot(
   #   linewidth = "none",
   #   alpha = "none"
   # ) +
-  xlab("Tirzepatide prescribing rate per 1000 obesity register") +
-  ylab("Tirzepatide prescribing rate per 1000 registered patients")
+  xlab("Tirzepatide prescribing rate per 1,000 obesity register") +
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients")
 
 
 plot_tirzepatide_qof_practice

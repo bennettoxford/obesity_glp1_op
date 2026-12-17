@@ -1,6 +1,7 @@
 library(opr)
 library(dplyr)
 library(arrow)
+library(here)
 
 
 con <- connect_bq()
@@ -41,7 +42,7 @@ df_tirzepatide <- get_normalised_prescribing(
   start_date = start_date,
   end_date = end_date
 ) |>
-  select(-ends_with("_cost"), -quantity) |>
+  select(-quantity) |>
   collect()
 
 df_orlistat <- get_normalised_prescribing(
@@ -50,7 +51,7 @@ df_orlistat <- get_normalised_prescribing(
   start_date = start_date,
   end_date = end_date
 ) |>
-  select(-ends_with("_cost"), -quantity) |>
+  select(-quantity) |>
   collect()
 
 

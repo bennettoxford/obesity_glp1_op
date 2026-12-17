@@ -4,6 +4,7 @@ library(ggplot2)
 library(forcats)
 library(scales)
 library(rio)
+library(here)
 
 # Import data ----
 df_tirzepatide_practice <- rio::import(here(
@@ -135,11 +136,11 @@ ggplot() +
     trans = pseudo_log_trans(sigma = 0.1),
     breaks = c(0, 0.1, 0.5, 1, 2, 5, 10, 20, 30),
     labels = number_format(accuracy = 0.1),
-    # limits = c(0, max_rate_for_plot),
+    # limits = c(0, max_rate_for_plot)
     expand = expansion(mult = c(0, 0.05))
   ) +
   labs(
-    x = "Tirzepatide prescribing rate per 1000",
+    x = "Tirzepatide prescribing rate per 1,000 registered patients (pseudo log scale)",
     y = NULL,
     fill = "Within-icb decile"
   ) +
@@ -157,6 +158,6 @@ ggsave(
     "protocol",
     "practice_spread_2025-05-01.png"
   ),
-  height = 7,
-  width = 8
+  height = 8,
+  width = 15
 )

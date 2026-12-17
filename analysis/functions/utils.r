@@ -27,9 +27,9 @@ formatted_num <- function(number) {
 }
 
 formatted_decimal <- function(number) {
-  format(number, big.mark = ",", scientific = FALSE, digits = 3)
+  format(number, big.mark = ",", scientific = FALSE, digits = 2, nsmall = 1)
 }
 
-formatted_decimal <- function(number) {
-  format(number, big.mark = ",", scientific = FALSE, digits = 3)
+formatted_perc <- function(number) {
+  format(number, big.mark = ",", scientific = FALSE, digits = 1)
 }

@@ -39,6 +39,7 @@ library(ggplot2)
 library(lubridate) # interval
 library(arrow)
 library(ggiraph)
+library(shiny)
 ```
 
 
@@ -100,491 +101,307 @@ text_size <- 20
 
 Ths quarto contains some options for utilising the obesity prevalence rate to help understand regional variation in tirzepatide prescribing rate. The goal is to understand what factors could partially explain the ICB-level variation (e.g. is it about the practices? or differences in obesity rates?)
 
-
-Plotting the prescribing rate per 1000 registered patients by rate per 1000 obesity registered patients allows us to see how consistent an ICB's prescribing rate is with either denominator (@fig-icb-rate-by-rate).  
-
-```{r}
-#| label: fig-icb-rate-by-rate
-#| fig-cap: Prescribing rate per 1000 registered patients by rate per 1000 obesity registered patient
-#| fig-width: 18
-#| fig-height: 15
-
-#### Obesity rate by registered rate ICB-level
-
-df_tirzepatide_qof_plot <- df_tirzepatide_icb_month_qof |>
-  filter(month == end_date_qof) |>
-  mutate(icb_name = icb_name_pretty(icb_name))
-
-ob_reg_plot <- ggplot(
-  df_tirzepatide_qof_plot,
-  aes(x = rateper1000register, y = rateper1000, fill = region)
-) +
-  geom_point_interactive(
-    aes(tooltip = icb_name_region, data_id = region, colour = region),
-    size = 3,
-  ) +
-  theme_bw() +
-  theme(
-    legend.title = element_blank(),
-    legend.text = element_text(size = text_size),
-    legend.position = "bottom",
-    legend.direction = "horizontal",
-    legend.box = "horizontal",
-    axis.text = element_text(size = text_size),
-    axis.title = element_text(size = text_size)
-  ) +
-  xlab("Tirzepatide prescribing rate per 1000 obesity registered patients") +
-  ylab("Tirzepatide prescribing rate per 1000 registered patients")
-
-girafe(
-  ggobj = ob_reg_plot,
-  options = list(
-    opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
-    opts_hover(css = ''),
-    opts_hover_inv(css = "opacity:0.05;"),
-    opts_toolbar(position = "topleft", hidden = c("saveaspng"))
-  )
-)
-```
-
-We see that there is a bit of swapping in the middle but it is fairly well correlated.
-
-This can also be visualised using the obesity prevalence instead of the prescribing rate per 1000 obesity registered patients (@fig-icb-rate-by-prevalence):
+Funnel plot (numerator/denominator" (y) by "denominator" (x)) at ICB level
 
 ```{r}
-#| label: fig-icb-rate-by-prevalence
-#| fig-cap: Prescribing rate per obesity prevalence by obesity register size
-#| fig-width: 18
-#| fig-height: 15
-
-#### Obesity prevalence by registered rate ICB-level
-
-ob_reg_plot_obsize <- ggplot(
-  df_tirzepatide_qof_plot,
-  aes(x = register, y = rateper1000, fill = region)
-) +
-  geom_point_interactive(
-    aes(tooltip = icb_name_region, data_id = region, colour = region),
-    size = 3,
-  ) +
-  theme_bw() +
-  theme(
-    legend.title = element_blank(),
-    legend.text = element_text(size = text_size),
-    legend.position = "bottom",
-    legend.direction = "horizontal",
-    legend.box = "horizontal",
-    axis.text = element_text(size = text_size),
-    axis.title = element_text(size = text_size)
-  ) +
-  xlab("Obesity register size") +
-  ylab("Tirzepatide prescribing rate per 1000 registered patients")
-
-girafe(
-  ggobj = ob_reg_plot_obsize,
-  options = list(
-    opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
-    opts_hover(css = ''),
-    opts_hover_inv(css = "opacity:0.05;"),
-    opts_toolbar(position = "top", hidden = c("saveaspng"))
-  )
-)
-```
-
-
-There is substantial variation at practice level and a very long tail of high prescribers which isn't apparent in the ICB breakdown (@fig-practice-rate-by-rate):
-
-```{r}
-#| label: fig-practice-rate-by-rate
-#| fig-cap: Prescribing rate per 1000 registered patients by rate per 1000 obesity registered patient
+#| label: fig-funnel-icb
+#| fig-cap: Funnel plot of tirzepatide prescribing rate by number of patients on the QOF obesity register per ICB, showing a high degree of variation in prescribing rate. Practice prescribing rate as of March 2026.
 #| fig-width: 18
 #| fig-height: 15
 
 #### Obesity rate by registered rate practce-level
 
 df_tirzepatide_qof_practice_plot <- df_tirzepatide_practice_qof |>
-  filter(month == end_date_qof)
-
-plot_tirzepatide_qof_practice <- ggplot(
-  df_tirzepatide_qof_practice_plot,
-  aes(x = rateper1000register, y = rateper1000, colour = icb_name)
-) +
-  geom_point_interactive(
-    aes(tooltip = name, data_id = icb_name, colour = icb_name),
-    size = 3,
-  ) +
-  theme_bw() +
-  theme(
-    legend.title = element_blank(),
-    legend.text = element_text(size = 8),
-    legend.position = "bottom",
-    legend.direction = "horizontal",
-    legend.box = "horizontal",
-    axis.text = element_text(size = text_size),
-    axis.title = element_text(size = text_size)
-  ) +
-  xlab("Tirzepatide prescribing rate per 1000 obesity register") +
-  ylab("Tirzepatide prescribing rate per 1000 registered patients")
-
-
-girafe(
-  ggobj = plot_tirzepatide_qof_practice,
-  options = list(
-    opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
-    opts_hover(css = ''),
-    opts_hover_inv(css = "opacity:0.05;"),
-    opts_toolbar(position = "topleft", hidden = c("saveaspng"))
-  )
-)
-```
-
-This can be shown by using the obesity prevalence instead of the prescribing rate per 1000 obesity registered patients (@fig-practice-rate-by-prevalence):
-
-```{r}
-#| label: fig-practice-rate-by-prevalence
-#| fig-cap: Prescribing rate per 1000 registered patients by obesity register size
-#| fig-width: 18
-#| fig-height: 15
-
-#### Obesity rate by registered rate practce-level
-
-plot_tirzepatide_qof_practice_obsize <- ggplot(
-  df_tirzepatide_qof_practice_plot,
-  aes(x = register, y = rateper1000, colour = icb_name)
-) +
-  geom_point_interactive(
-    aes(tooltip = name, data_id = icb_name, colour = icb_name),
-    size = 3,
-  ) +
-  theme_bw() +
-  theme(
-    legend.title = element_blank(),
-    legend.text = element_text(size = 8),
-    legend.position = "bottom",
-    legend.direction = "horizontal",
-    legend.box = "horizontal",
-    axis.text = element_text(size = text_size),
-    axis.title = element_text(size = text_size)
-  ) +
-  xlab("Obesity register size") +
-  ylab("Tirzepatide prescribing rate per 1000 registered patients")
-
-
-girafe(
-  ggobj = plot_tirzepatide_qof_practice_obsize,
-  options = list(
-    opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
-    opts_hover(css = ''),
-    opts_hover_inv(css = "opacity:0.05;"),
-    opts_toolbar(position = "top", hidden = c("saveaspng"))
-  )
-)
-```
-
-
-Funnel plot (numerator/denominator" (y) by "denominator" (x)) at practice level
-```{r}
-#| label: fig-funnel-practice
-#| fig-cap: Prescribing rate per 1000 obesity registered patients by obesity register size
-#| fig-width: 18
-#| fig-height: 15
-
-#### Obesity rate by registered rate practce-level
-
-plot_funnel_practice <- ggplot(
-  df_tirzepatide_qof_practice_plot,
-  aes(x = register, y = rateper1000register, colour = icb_name)
-) +
-  geom_point_interactive(
-    aes(tooltip = name, data_id = icb_name, colour = icb_name),
-    size = 3,
-  ) +
-  theme_bw() +
-  theme(
-    legend.title = element_blank(),
-    legend.text = element_text(size = 8),
-    legend.position = "bottom",
-    legend.direction = "horizontal",
-    legend.box = "horizontal",
-    axis.text = element_text(size = text_size),
-    axis.title = element_text(size = text_size)
-  ) +
-  xlab("Obesity register size") +
-  ylab("Tirzepatide prescribing rate per 1000 obesity registered patients")
-
-
-girafe(
-  ggobj = plot_funnel_practice,
-  options = list(
-    opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
-    opts_hover(css = ''),
-    opts_hover_inv(css = "opacity:0.05;"),
-    opts_toolbar(position = "top", hidden = c("saveaspng"))
-  )
-)
-```
-
-Funnel plot (numerator/denominator" (y) by "denominator" (x)) at ICB level
-
-```{r}
-#| label: fig-funnel-icb
-#| fig-cap: Prescribing rate per 1000 obesity registered patients by obesity register size
-#| fig-width: 18
-#| fig-height: 15
-
-#### Obesity rate by registered rate ICB-level
-
-plot_funnel_practice <- ggplot(
-  df_tirzepatide_qof_plot,
-  aes(x = register, y = rateper1000register, colour = region)
-) +
-  geom_point_interactive(
-    aes(tooltip = icb_name, data_id = region, colour = region),
-    size = 3,
-  ) +
-  theme_bw() +
-  theme(
-    legend.title = element_blank(),
-    legend.text = element_text(size = 8),
-    legend.position = "bottom",
-    legend.direction = "horizontal",
-    legend.box = "horizontal",
-    axis.text = element_text(size = text_size),
-    axis.title = element_text(size = text_size)
-  ) +
-  xlab("Obesity register size") +
-  ylab("Tirzepatide prescribing rate per 1000 obesity registered patients")
-
-
-girafe(
-  ggobj = plot_funnel_practice,
-  options = list(
-    opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
-    opts_hover(css = ''),
-    opts_hover_inv(css = "opacity:0.05;"),
-    opts_toolbar(position = "top", hidden = c("saveaspng"))
-  )
-)
-```
-
-
-An extreme example of my original approach. In this example the black line is rate per 1000 registered patients (left axis). The Red and Blue lines are both rate per 1000 obesity register (right axis).
-
-The red line represents a situation where the prescribing rate is assumed to be unrelated to the obesity register size. The obesity rate is always 9% of the list size. 
-
-The blue line represents a situation where the prescribing rate is entirely dependant on the obesity prevalence. The prescribing rate is always 30% of the obesity rate. 
-
-There is a clear difference between the two situations. 
-
-```{r}
-#| label: fig-example-time-series
-#| fig-cap: TBC
-#| fig-width: 18
-#| fig-height: 15
-
-#### All England QOF plot (Rate per 1000 registered)
-df_tirzepatide_england_qof <- read_parquet(
-  here("data", "df_tirzepatide_england_qof.parquet")
-)
-
-df_dummy_tirzepatide_england_qof <-
-  df_tirzepatide_england_qof |>
+  filter(month == end_date_qof) |>
   mutate(
-    const_qof = total_list_size * 0.09,
-    correlated_qof = items / 0.03,
-    const_qof_rate = items / const_qof * 1000,
-    correlated_qof_rate = items / correlated_qof * 1000
+    icb_name = tools::toTitleCase(str_to_lower(gsub(
+      "NHS | INTEGRATED CARE BOARD",
+      "",
+      icb_name
+    ))),
+    rate = items / register
   )
 
 
-all_england_plot_qof_A <- ggplot(
-  df_dummy_tirzepatide_england_qof,
-  aes(x = month, y = const_qof_rate)
-) +
-  geom_line() +
-  geom_line(
-    y = df_dummy_tirzepatide_england_qof$rateper1000 * 10,
-    color = "#e84a5f"
-  ) +
-  geom_line(
-    y = df_dummy_tirzepatide_england_qof$correlated_qof_rate,
-    color = "blue"
-  ) +
-  scale_y_continuous(
-    limits = c(0, NA),
-    sec.axis = sec_axis(~ . * 10, name = "Rate per 1000 obesity register"),
-    name = "Rate per 1000 registered patients"
-  ) +
-  scale_x_date(
-    limits = c(min(start_date_qof), max(end_date_qof)),
-    labels = date_format("%b %Y")
-  ) +
-  theme_bw() +
-  theme(
-    legend.position = "none",
-    axis.text = element_text(size = text_size),
-    axis.title.y = element_text(size = text_size)
-  ) +
-  xlab("")
-
-all_england_plot_qof_A
-```
-
-Same thing for the real data, This shows the rates for the whole of England, scaled so they have the same y value at the start of the study period. 
-
-```{r}
-#| label: fig-time-series
-#| fig-cap: TBC
-#| fig-width: 18
-#| fig-height: 15
-
-df_tirzepatide_england_qof_long <- df_tirzepatide_england_qof |>
-  pivot_longer(
-    cols = starts_with("rateper"),
-    names_to = "rateper",
-    values_to = "rate"
-  )
-
-ratio_england <- df_tirzepatide_england_qof_long |>
-  filter(month == start_date_qof) |>
-  summarise(ratio = min(rate) / max(rate)) |>
-  pull()
-
-df_tirzepatide_england_qof_long <- df_tirzepatide_england_qof_long |>
+df_tirzepatide_qof_practice_plot <- df_tirzepatide_qof_practice_plot |>
   mutate(
-    rate = case_when(
-      rateper == "rateper1000register" ~ rate * ratio_england,
-      .default = rate
+    practice_url = paste0(
+      "https://openprescribing.net/practice/",
+      practice,
+      "/"
     )
   )
 
-
-all_england_plot_qof <- ggplot(
-  df_tirzepatide_england_qof_long,
-  aes(x = month, y = rate, colour = rateper)
+plot_funnel_practice <- ggplot(
+  df_tirzepatide_qof_practice_plot,
+  aes(x = register, y = rate, colour = icb_name)
 ) +
-  geom_line() +
-  scale_y_continuous(
-    limits = c(0, NA),
-    sec.axis = sec_axis(
-      ~ . / ratio_england,
-      name = "Rate per 1000 obesity register"
+  geom_point_interactive(
+    aes(
+      tooltip = name,
+      data_id = icb_name,
+      colour = icb_name,
+      onclick = paste0(
+        'window.open("',
+        practice_url,
+        '", "_blank")'
+      )
     ),
-    name = "Rate per 1000 registered patients"
-  ) +
-  scale_x_date(
-    limits = c(min(start_date_qof), max(end_date_qof)),
-    labels = date_format("%b %Y")
+    size = 3,
   ) +
   theme_bw() +
   theme(
+    legend.title = element_blank(),
+    legend.text = element_text(size = 8),
     legend.position = "bottom",
-    axis.text.x = element_text(angle = 90),
+    legend.direction = "horizontal",
+    legend.box = "horizontal",
     axis.text = element_text(size = text_size),
-    axis.title.y = element_text(size = text_size)
+    axis.title = element_text(size = text_size)
   ) +
-  xlab("")
+  ylim(c(0, 0.3)) +
+  xlab("Number of obesity registered patients") +
+  ylab("Tirzepatide prescribing rate per number of obesity registered patients")
+
 
 girafe(
-  ggobj = all_england_plot_qof,
+  ggobj = plot_funnel_practice,
   options = list(
     opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
     opts_hover(css = ''),
     opts_hover_inv(css = "opacity:0.05;"),
-    opts_toolbar(position = "topleft", hidden = c("saveaspng"))
+    opts_toolbar(position = "top", hidden = c("saveaspng"))
   )
 )
 ```
 
+```{r}
+#| label: fig-filtered-funnel-icb
+#| fig-cap: Filterable table of underlying data for the funnel plot. 
+#| fig-width: 18
+#| fig-height: 15
+
+library(reactable)
+library(htmltools)
+
+filter_fct <- function(values, name) {
+  tags$select(
+    tags$option(value = "", "All"),
+    purrr::map(unique(values), tags$option),
+    onchange = glue::glue(
+      "Reactable.setFilter(
+        'my-tbl3', // Modify id again
+        '{name}', 
+        event.target.value  
+      )"
+    ),
+    style = "width: 100%; height: 28px;" # Add this line
+  )
+}
 
 
-And by ICB, arranged by region then highest rate
+df_tirzepatide_qof_practice_plot_react <- df_tirzepatide_qof_practice_plot |>
+  select(
+    practice,
+    name,
+    icb_code,
+    icb_name,
+    regional_team,
+    items,
+    register,
+    total_list_size,
+    rate
+  ) |>
+  as.data.frame() |>
+  reactable(
+    columns = list(
+      practice = colDef(
+        name = "practice",
+        filterInput = filter_fct
+      ),
+      icb_code = colDef(
+        name = "icb_code",
+        filterInput = filter_fct
+      ),
+      icb_name = colDef(
+        name = "icb_name",
+        filterInput = filter_fct
+      ),
+      regional_team = colDef(
+        name = "regional_team",
+        filterInput = filter_fct
+      )
+    ),
+    elementId = "my-tbl3", # Modify id again
+    filterable = TRUE,
+    compact = TRUE,
+    defaultColDef = colDef(
+      style = list(
+        padding = "2px 6px",
+        fontSize = "11px"
+      )
+    ),
+
+    rowStyle = list(
+      height = "24px"
+    )
+  )
+
+df_tirzepatide_qof_practice_plot_react
+```
+
+
 
 ```{r}
-#| label: fig-time-series_icb
-#| fig-cap: TBC
+#| label: fig-within-icb
+#| fig-cap: Practice-level Variation of tirzepatide prescribing rates within ICBs for May 2026, the final month of data. Each dot represents a practice
 #| fig-width: 25
 #| fig-height: 20
 
 #### Obesity rate by registered rate ICB-level
 
-icbs <- df_tirzepatide_icb_month_qof |> distinct(icb_name) |> pull()
-
-df_tirzepatide_icb_month_qof_long <- df_tirzepatide_icb_month_qof |>
-  pivot_longer(
-    cols = starts_with("rateper"),
-    names_to = "rateper",
-    values_to = "rate"
-  )
-
-
-df_tirzepatide_icb_month_qof_ratio <- df_tirzepatide_icb_month_qof_long |>
-  filter(month == start_date_qof) |>
-  group_by(icb_name) |>
-  summarise(ratio = min(rate) / max(rate))
-
-
-df_tirzepatide_icb_month_qof_long <- df_tirzepatide_icb_month_qof_long |>
-  left_join(df_tirzepatide_icb_month_qof_ratio) |>
+# Import data ----
+df_tirzepatide_practice <- rio::import(here(
+  "data",
+  "df_tirzepatide_practice.parquet"
+)) %>%
+  filter(month == as.Date("2025-05-01")) %>%
   mutate(
-    rate = case_when(
-      rateper == "rateper1000register" ~ rate * ratio,
-      .default = rate
-    )
+    icb_name = as.factor(tools::toTitleCase(str_to_lower(gsub(
+      "NHS | INTEGRATED CARE BOARD",
+      "",
+      icb_name
+    )))),
+    rate_plot = rateper1000, #pmin(rateper1000, max_rate_for_plot),
+    icb_name = fct_reorder(icb_name, rate_plot, .desc = TRUE),
+    icb_y = as.numeric(icb_name)
   ) |>
-  mutate(max_rate = max(rate), .by = icb_name) |>
-  arrange(region, max_rate, icb_name) |>
+  left_join(df_gp_names, by = join_by(practice == code)) |>
   mutate(
-    icb_name = icb_title_name(icb_name),
-    icb_name = factor(icb_name, levels = unique(icb_name))
+    name = glue("{icb_name_pretty(name)}, {icb_name_pretty(practice)}")
   )
 
-
-plots <- df_tirzepatide_icb_month_qof_long |>
-  split(df_tirzepatide_icb_month_qof_long$icb_name) |>
-  purrr::imap(function(data_seg, icb) {
-    ratio <- data_seg |>
-      filter(month == start_date_qof) |>
-      pull(first(ratio))
-
-    ggplot(
-      data_seg,
-      aes(x = month, y = rate, colour = rateper, fill = region)
-    ) +
-      geom_line() +
-      scale_y_continuous(
-        limits = c(0, 10),
-        sec.axis = sec_axis(
-          ~ . / ratio,
-          name = "Rate per 1000 obesity register"
-        ),
-        name = "Rate per 1000 registered patients"
-      ) +
-      scale_x_date(
-        limits = c(min(start_date_qof), max(end_date_qof)),
-        labels = date_format("%b %Y")
-      ) +
-      xlab("") +
-      ggtitle(icb)
-  })
-
-plot_orlistat_icb_region_patchwork <- patchwork::wrap_plots(
-  plots,
-  ncol = 6,
-  axes = "collect",
-  guides = "collect"
-) &
-  theme_bw() &
-  theme(
-    legend.position = "bottom",
-    legend.text = element_text(size = text_size),
-    axis.text = element_text(size = text_size),
-    axis.text.x = element_text(angle = 90),
-    axis.title.y = element_text(size = text_size)
+df_tirzepatide_practice <- df_tirzepatide_practice |>
+  mutate(
+    practice_url = paste0(
+      "https://openprescribing.net/practice/",
+      practice,
+      "/"
+    )
   )
+
+# Settings ----
+max_rate_for_plot <- max(df_tirzepatide_practice$rateper1000)
+bar_height <- 0.55
+jitter_height <- 0.08
+
+decile_cols <- c(
+  "0-10%" = "white",
+  "10-20%" = "#E1F0F8",
+  "20-30%" = "#C8E4F3",
+  "30-40%" = "#9BCDE8",
+  "40-50%" = "#5A9DCA",
+  "50-60%" = "#5A9DCA",
+  "60-70%" = "#9BCDE8",
+  "70-80%" = "#C8E4F3",
+  "80-90%" = "#E1F0F8",
+  "90-100%" = "white"
+)
+
+decile_labels <- names(decile_cols)
+icb_levels <- levels(df_tirzepatide_practice$icb_name)
+# 2. Create shared quantile boundaries for each icb ----
+
+rect_df <- df_tirzepatide_practice %>%
+  group_by(icb_name, icb_y) %>%
+  summarise(
+    q = list(quantile(
+      rate_plot,
+      probs = seq(0, 1, by = 0.1),
+      na.rm = TRUE,
+      names = FALSE,
+      type = 7
+    )),
+    .groups = "drop"
+  ) %>%
+  unnest_wider(q, names_sep = "_") %>%
+  rename(
+    q0 = q_1,
+    q10 = q_2,
+    q20 = q_3,
+    q30 = q_4,
+    q40 = q_5,
+    q50 = q_6,
+    q60 = q_7,
+    q70 = q_8,
+    q80 = q_9,
+    q90 = q_10,
+    q100 = q_11
+  ) %>%
+  pivot_longer(
+    cols = starts_with("q"),
+    names_to = "q_name",
+    values_to = "boundary"
+  ) %>%
+  mutate(
+    q_num = as.numeric(gsub("q", "", q_name))
+  ) %>%
+  arrange(icb_name, q_num) %>%
+  group_by(icb_name, icb_y) %>%
+  mutate(
+    xmin = boundary,
+    xmax = lead(boundary),
+    decile_label = decile_labels[row_number()]
+  ) %>%
+  filter(!is.na(xmax)) %>%
+  ungroup() %>%
+  mutate(
+    decile_label = factor(decile_label, levels = decile_labels),
+    ymin = icb_y - bar_height / 2,
+    ymax = icb_y + bar_height / 2
+  )
+
+# 3. Plot ----
+
+decile_labels <- names(decile_cols)
+icb_levels <- levels(df_tirzepatide_practice$icb_name)
+
+within_practice_plot <- ggplot(
+  data = df_tirzepatide_practice,
+  aes(x = rate_plot, y = icb_y)
+) +
+  geom_point_interactive(
+    aes(
+      tooltip = name,
+      onclick = paste0(
+        'window.open("',
+        practice_url,
+        '", "_blank")'
+      )
+    ),
+    position = position_jitter(height = jitter_height, width = 0),
+    size = 3,
+    alpha = 0.35,
+    color = "black"
+  ) +
+  scale_y_continuous(
+    breaks = seq_along(icb_levels),
+    labels = icb_levels,
+    expand = expansion(mult = c(0.01, 0.01))
+  ) +
+  scale_x_continuous(
+    trans = pseudo_log_trans(sigma = 0.1),
+    breaks = c(0, 0.1, 0.5, 1, 2, 5, 10, 20, 30),
+    labels = number_format(accuracy = 0.1),
+    # limits = c(0, max_rate_for_plot)
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  theme_bw() +
+  theme(axis.text = element_text(size = 20))
+
 
 girafe(
-  ggobj = plot_orlistat_icb_region_patchwork,
+  ggobj = within_practice_plot,
   options = list(
     opts_zoom(min = 1, max = 5, duration = 300, default_on = FALSE),
     opts_hover(css = ''),
@@ -594,3 +411,58 @@ girafe(
 )
 ```
 
+
+```{r}
+#| label: fig-filtered-within-ICB
+#| fig-cap: Filterable table of underlying data for the within-ICB variation. 
+#| fig-width: 18
+#| fig-height: 15
+
+df_tirzepatide_practice_react <- df_tirzepatide_practice |>
+  select(
+    practice,
+    name,
+    icb_code,
+    icb_name,
+    regional_team,
+    items,
+    total_list_size,
+    rate_plot
+  ) |>
+  as.data.frame() |>
+  reactable(
+    columns = list(
+      practice = colDef(
+        name = "practice",
+        filterInput = filter_fct
+      ),
+      icb_code = colDef(
+        name = "icb_code",
+        filterInput = filter_fct
+      ),
+      icb_name = colDef(
+        name = "icb_name",
+        filterInput = filter_fct
+      ),
+      regional_team = colDef(
+        name = "regional_team",
+        filterInput = filter_fct
+      )
+    ),
+    elementId = "my-tbl3", # Modify id again
+    filterable = TRUE,
+    compact = TRUE,
+    defaultColDef = colDef(
+      style = list(
+        padding = "2px 6px",
+        fontSize = "11px"
+      )
+    ),
+
+    rowStyle = list(
+      height = "24px"
+    )
+  )
+
+df_tirzepatide_practice_react
+```

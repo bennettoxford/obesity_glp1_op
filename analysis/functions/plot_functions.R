@@ -161,6 +161,10 @@ add_date_lines <- function() {
     geom_vline(
       xintercept = as.POSIXct(date_tirzepatide_ng),
       linetype = "dashed"
+    ),
+    geom_vline(
+      xintercept = as.POSIXct(date_tirzepatide_enacted),
+      linetype = "longdash"
     )
     # geom_text(
     #   aes(
@@ -176,8 +180,16 @@ add_date_lines <- function() {
 
 patchwork_timeline_legend <- tibble(
   legend_label = factor(
-    c("NICE Diabetes Guidance", "NICE Weight Management Guidance"),
-    levels = c("NICE Diabetes Guidance", "NICE Weight Management Guidance")
+    c(
+      "NICE Diabetes Guidance",
+      "NICE Weight Management Guidance",
+      "Made available for weight management"
+    ),
+    levels = c(
+      "NICE Diabetes Guidance",
+      "NICE Weight Management Guidance",
+      "Made available for weight management"
+    )
   )
 ) %>%
   ggplot(aes(x = 1, y = legend_label, linetype = legend_label)) +
@@ -185,7 +197,8 @@ patchwork_timeline_legend <- tibble(
   scale_linetype_manual(
     values = c(
       "NICE Diabetes Guidance" = "",
-      "NICE Weight Management Guidance" = "dashed"
+      "NICE Weight Management Guidance" = "dashed",
+      "Made available for weight management" = "longdash"
     ),
     guide = guide_legend(
       title = "",
@@ -204,15 +217,18 @@ patchwork_timeline_legend <- tibble(
 
 # get_col_pal_legend( palette_names = "icb_3")
 
-patchwork_y_label <- function(text = "Rate per 1000 registered patients") {
+patchwork_y_label <- function(
+  drug = "Tirzepatide",
+  per = "registered patients"
+) {
   ggplot() +
     annotate(
       "text",
       x = 0.5,
       y = 0.5,
-      label = text,
+      label = glue("{drug} prescribing rate per 1,000 {per}"),
       angle = 90,
-      size = 9
+      size = 18
     ) +
     theme_void()
 }
@@ -227,7 +243,11 @@ plot_by_icb_sorted_by_region_with_background <- function(
   plot_line_legend = TRUE,
   line_legend = NULL, # Create using get_col_pal_legend and set getter
   save_png = FALSE,
-  png_filename = NULL # Must be set if save_png == TRUE
+  png_filename = NULL, # Must be set if save_png == TRUE
+  width = 95,
+  height = 70,
+  drug = "Tirzepatide",
+  per = "registered patients"
 ) {
   # ICB plots with one plot per ICB, with all other icb lines plotted in grey for context.
 
@@ -273,7 +293,7 @@ plot_by_icb_sorted_by_region_with_background <- function(
     guide_title = "Region"
   )
 
-  y_label <- patchwork_y_label()
+  y_label <- patchwork_y_label(drug = drug, per = per)
 
   plot_full_layout <-
     (y_label +
@@ -307,9 +327,9 @@ plot_by_icb_sorted_by_region_with_background <- function(
     ggsave(
       plot_full_layout,
       filename = png_filename,
-      dpi = 100,
-      width = 95,
-      height = 60,
+      dpi = 600,
+      width = width,
+      height = height,
       units = "cm"
     )
   }
@@ -397,6 +417,102 @@ plot_icb_with_background_color <- function(
   if (eval(x_axis_text)) {
     plot <- plot +
       theme(
+        axis.text.x = element_text(angle = 90, size = 30),
+        axis.ticks.x = element_line()
+      )
+  }
+
+  # 3. Add y-axis text if set (can take an expression)
+  if (eval(y_axis_text)) {
+    plot <- plot +
+      theme(
+        axis.text.y = element_text(size = 30),
+        axis.ticks.y = element_line()
+      )
+  }
+
+  return(plot)
+}
+
+plot_icb_with_background_color_qof <- function(
+  df,
+  icb_name,
+  x_axis_text = TRUE, # can take an expression
+  y_axis_text = TRUE # can take an expression
+) {
+  icbname <- icb_name
+
+  col_pal <- get_color_palette()
+
+  icb_title_name <- icb_title_name(icbname, 29)
+
+  current_region <- df %>%
+    filter(icb_name == icbname) %>%
+    slice_head(n = 1) %>%
+    pull(region)
+
+  background_color <- col_pal[current_region]
+
+  df <- df %>%
+    mutate(
+      priority = factor(
+        case_when(
+          icb_name == icbname ~ 1,
+          region == current_region ~ 2,
+          TRUE ~ 3
+        ),
+        levels = c(1, 2, 3)
+      ),
+      color_group = case_when(
+        icb_name == icbname ~ "Title ICB",
+        region == current_region ~ "ICB in region",
+        TRUE ~ "ICB other"
+      )
+    )
+
+  # 1. Create plot with no axis text or labels
+  plot <- ggplot(
+    data = df,
+    aes(x = month, y = rateper1000, group = icb_name)
+  ) +
+    # Plot groups in separate layers to ensure layer with focus on top, followed by same region, then other icbs
+    geom_line(
+      data = filter(df, color_group == "ICB other"),
+      aes(color = color_group),
+      alpha = 0.7
+    ) +
+    geom_line(
+      data = filter(df, color_group %in% c("ICB in region")),
+      aes(color = color_group),
+      alpha = 1
+    ) +
+    geom_line(
+      data = filter(df, color_group %in% c("Title ICB")),
+      aes(color = color_group),
+      linewidth = 1.2
+    ) +
+    add_date_lines() +
+    scale_color_manual(
+      values = col_pal,
+      guide = "none"
+    ) +
+    scale_y_continuous(
+      labels = label_comma(),
+      limits = c(0, max(df$rateper1000, na.rm = T))
+    ) +
+    scale_x_date(
+      limits = c(start_date_qof, end_date_qof),
+      labels = date_format("%b %Y")
+    ) +
+    ggtitle(icb_title_name) +
+    theme_bw() +
+    theme_no_axis_labels() +
+    theme(plot.background = element_rect(fill = background_color))
+
+  # 2. Add x-axis text if set (can take an expression)
+  if (eval(x_axis_text)) {
+    plot <- plot +
+      theme(
         axis.text.x = element_text(angle = 90, size = 22),
         axis.ticks.x = element_line()
       )
@@ -406,13 +522,14 @@ plot_icb_with_background_color <- function(
   if (eval(y_axis_text)) {
     plot <- plot +
       theme(
-        axis.text.y = element_text(size = 22),
+        axis.text.y = element_text(size = 16),
         axis.ticks.y = element_line()
       )
   }
 
   return(plot)
 }
+
 
 plot_icb_tirzepatide_strength <- function(
   df,
@@ -471,7 +588,7 @@ plot_icb_tirzepatide_strength <- function(
   if (eval(x_axis_text)) {
     plot <- plot +
       theme(
-        axis.text.x = element_text(angle = 90, size = 22),
+        axis.text.x = element_text(angle = 90, size = 30),
         axis.ticks.x = element_line()
       )
   }
@@ -480,7 +597,7 @@ plot_icb_tirzepatide_strength <- function(
   if (eval(y_axis_text)) {
     plot <- plot +
       theme(
-        axis.text.y = element_text(size = 22),
+        axis.text.y = element_text(size = 30),
         axis.ticks.y = element_line()
       )
   }
