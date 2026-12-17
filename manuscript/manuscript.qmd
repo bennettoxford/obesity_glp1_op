@@ -1,0 +1,1570 @@
+---
+title: "Uptake of tirzepatide prescribing in England: findings following the rollout to primary care"
+
+format:
+  html:
+    fontsize: 11px
+    mainfont: "Arial"
+
+sidebar:
+comments:
+  hypothesis: true
+
+execute:
+  echo: false
+  warning: false
+  message: false
+
+crossref:
+  custom:
+    - kind: float
+      key: suppfig
+      latex-env: suppfig
+      reference-prefix: Figure S
+      space-before-numbering: false
+      latex-list-of-description: Supplementary Figure
+
+bibliography: references.bib
+csl: vancouver.csl 
+---
+
+```{r}
+#| label: load-packages
+#| include: false
+
+library(dplyr)
+library(readr)
+library(here)
+library(glue)
+library(tidyr)
+library(stringr)
+library(scales) ## format label_number
+library(gt) ## gt table
+library(ggplot2)
+library(lubridate) # interval
+library(arrow)
+library(FunnelPlotR)
+```
+
+```{r}
+#| label: load-data
+#| include: false
+
+source(here("analysis", "design", "design.r"))
+source(here("analysis", "functions", "utils.r"))
+source(here("analysis", "functions", "plot_functions.R"))
+
+### total population df
+df_tirzepatide_england <- read_parquet(
+  here("data", "df_tirzepatide_england.parquet")
+)
+
+df_tirzepatide_england_strength <- read_parquet(
+  here("data", "df_tirzepatide_england_strength.parquet")
+)
+
+df_tirzepatide_icb <- read_parquet(
+  here("data", "df_tirzepatide_icb.parquet")
+)
+
+df_tirzepatide_icb_strength <- read_parquet(
+  here("data", "df_tirzepatide_icb_strength.parquet")
+)
+
+df_tirzepatide_practice <- read_parquet(
+  here("data", "df_tirzepatide_practice.parquet")
+)
+
+df_tirzepatide_practice_strength <- read_parquet(
+  here("data", "df_tirzepatide_practice_strength.parquet")
+)
+
+### obesity register df
+df_tirzepatide_england_qof <- read_parquet(
+  here("data", "df_tirzepatide_england_qof.parquet")
+)
+
+df_tirzepatide_icb_qof <- read_parquet(
+  here("data", "df_tirzepatide_icb_qof.parquet")
+)
+
+df_tirzepatide_practice_qof <- read_parquet(
+  here("data", "df_tirzepatide_practice_qof.parquet")
+)
+
+
+df_practice_counts <- read_parquet(
+  here("data", "df_practice_counts.parquet")
+)
+
+### orlistat df
+df_orlistat_england <- read_parquet(
+  here("data", "df_orlistat_england.parquet")
+)
+
+df_orlistat_england_strength <- read_parquet(
+  here("data", "df_orlistat_england_strength.parquet")
+)
+
+df_orlistat_icb <- read_parquet(
+  here("data", "df_orlistat_icb.parquet")
+)
+
+df_orlistat_icb_strength <- read_parquet(
+  here("data", "df_orlistat_icb_strength.parquet")
+)
+
+# individual stats
+all_practices <- readRDS(here("data", "all_practices.rds"))
+all_icb <- df_tirzepatide_practice_strength |>
+  filter(month == end_date_qof) |>
+  distinct(icb_name) |>
+  nrow()
+
+df_regions <- rio::import(here("data", "op_df_regional_teams.parquet")) %>%
+  mutate(
+    region = tools::toTitleCase(str_to_lower(gsub(
+      " COMMISSIONING REGION",
+      "",
+      name
+    )))
+  ) %>%
+  select(code, region)
+```
+
+```{r}
+#| label: icb-stats
+#| include: false
+
+df_min_months <- df_tirzepatide_icb |>
+  left_join(df_regions, by = c("regional_team" = "code")) |>
+  filter(items > 0) |>
+  slice_min(month, by = icb_name)
+
+max_month <- df_min_months |> slice_max(month) |> distinct(month) |> pull()
+
+min_month <- df_min_months |> slice_min(month) |> distinct(month) |> pull()
+
+#### min and max prescribing rate at study end
+df_rateper1000_min <- df_tirzepatide_icb |>
+  left_join(df_regions, by = c("regional_team" = "code")) |>
+  filter(month == end_date) |>
+  slice_min(rateper1000)
+
+df_rateper1000_max <- df_tirzepatide_icb |>
+  left_join(df_regions, by = c("regional_team" = "code")) |>
+  filter(month == end_date) |>
+  slice_max(rateper1000)
+
+#### prescribing in first month
+df_min_months_stength <- df_tirzepatide_icb_strength |>
+  filter(items > 0) |>
+  slice_min(month, by = c(icb_name))
+
+min_25 <- df_min_months_stength |> filter(strength == "2.5mg / 0.6ml") |> nrow()
+
+min_5 <- df_min_months_stength |> filter(strength == "5mg / 0.6ml") |> nrow()
+
+min_75 <- df_min_months_stength |> filter(strength == "7.5mg / 0.6ml") |> nrow()
+
+
+#### min and max obesity rate at study end
+df_obesity_min <- df_tirzepatide_icb_qof |>
+  filter(month == end_date_qof) |>
+  mutate(obesity_rate = register / total_list_size) |>
+  slice_min(obesity_rate)
+
+df_obesity_max <- df_tirzepatide_icb_qof |>
+  filter(month == end_date_qof) |>
+  mutate(obesity_rate = register / total_list_size) |>
+  slice_max(obesity_rate)
+
+df_obesity_median <- df_tirzepatide_icb_qof |>
+  filter(month == end_date_qof) |>
+  mutate(obesity_rate = register / total_list_size) |>
+  summarise(median = median(obesity_rate))
+
+
+#### min and max prescribing rate of orlistat at study end
+df_orlistat_rateper1000_min <- df_orlistat_icb |>
+  filter(month == end_date) |>
+  slice_min(rateper1000)
+
+df_orlistat_rateper1000_max <- df_orlistat_icb |>
+  filter(month == end_date) |>
+  slice_max(rateper1000)
+```
+
+```{r}
+#| label: icb-obesity-stats
+#| include: false
+
+#### min and max prescribing rate at study end
+df_rateper1000_obesity_min <- df_tirzepatide_icb_qof |>
+  filter(month == end_date_qof) |>
+  slice_min(rateper1000register)
+df_rateper1000_obesity_max <- df_tirzepatide_icb_qof |>
+  filter(month == end_date_qof) |>
+  slice_max(rateper1000register)
+```
+
+```{r}
+#| label: practice-stats
+#| include: false
+
+df_min_months_practice <- df_tirzepatide_practice |>
+  filter(items > 0) |>
+  slice_min(month, by = practice)
+
+max_month_practice <- df_min_months_practice |>
+  slice_max(month) |>
+  distinct(month) |>
+  pull()
+
+min_month_practice <- df_min_months_practice |>
+  slice_min(month) |>
+  distinct(month) |>
+  pull()
+
+n_practice_max_month <- df_min_months_practice |>
+  filter(month == max_month_practice) |>
+  nrow()
+
+perc_practice_max_month <- n_practice_max_month /
+  df_tirzepatide_practice |>
+    filter(month == max_month_practice) |>
+    nrow() *
+  100
+
+
+n_practice_min_month <- df_min_months_practice |>
+  filter(month == min_month_practice) |>
+  nrow()
+
+perc_practice_min_month <- n_practice_min_month /
+  df_tirzepatide_practice |>
+    filter(month == min_month_practice) |>
+    nrow() *
+  100
+
+noprescrib <- df_tirzepatide_practice |>
+  filter(month == end_date) |>
+  slice_min(rateper1000) |>
+  filter(rateper1000 == 0) |>
+  nrow()
+
+#### min and max prescribing rate at study end
+df_rateper1000_min_practice <- df_tirzepatide_practice |>
+  filter(month == end_date, rateper1000 > 0) |>
+  slice_min(rateper1000)
+
+df_rateper1000_max_practice <- df_tirzepatide_practice |>
+  filter(month == end_date) |>
+  slice_max(rateper1000)
+
+
+####
+df_min_months_stength_practice <- df_tirzepatide_practice_strength |>
+  filter(items > 0) |>
+  slice_min(month, by = c(practice))
+
+min_25 <- df_min_months_stength |> filter(strength == "2.5mg / 0.6ml") |> nrow()
+
+min_5 <- df_min_months_stength |> filter(strength == "5mg / 0.6ml") |> nrow()
+
+min_5 <- df_min_months_stength |> filter(strength == "5mg / 0.6ml") |> nrow()
+
+
+### range per icb
+df_icb_range <- df_tirzepatide_practice |>
+  filter(month == end_date) |>
+  summarise(
+    .by = icb_name,
+    min = min(rateper1000),
+    max = max(rateper1000),
+    range = max - min
+  )
+
+min_icb_range <- df_icb_range |>
+  slice_min(range)
+
+max_icb_range <- df_icb_range |>
+  slice_max(range)
+```
+
+```{r}
+#| label: qof-practice-stats
+#| include: false
+
+N_practice_at_qof_end <- df_tirzepatide_practice |>
+  filter(month == end_date_qof) |>
+  distinct(practice) |>
+  nrow()
+
+N_practice_qof_at_qof_end <- df_tirzepatide_practice_qof |>
+  filter(month == end_date_qof) |>
+  distinct(practice) |>
+  nrow()
+
+
+df_tirzepatide_practice_qof <- df_tirzepatide_practice_qof |>
+  mutate(reg_per_list = register / total_list_size * 100)
+
+
+max_reg_per_list <- max(
+  df_tirzepatide_practice_qof |>
+    filter(month == end_date_qof) |>
+    select(reg_per_list)
+)
+min_reg_per_list <- min(
+  df_tirzepatide_practice_qof |>
+    filter(month == end_date_qof) |>
+    select(reg_per_list)
+)
+
+
+median_ob_rate <- median(
+  df_tirzepatide_practice_qof |>
+    filter(month == end_date_qof) |>
+    pull(reg_per_list)
+)
+
+iqr_ob_rate <- IQR(
+  df_tirzepatide_practice_qof |>
+    filter(month == end_date_qof) |>
+    pull(reg_per_list)
+)
+```
+
+Authors TBD: Colm D Andrews^1^, Amy Gimma^1^, Caroline Acuda^1^, William J Hulme^1^, Elizabeth Morris^2^, Nerys Astbury^2^, Nicholas Jones^2^, Brian MacKenna^1^, Rich Croker^1^, Andrew Brown^1^, Andrea Schaffer^1^.
+
+1.  The Bennett Institute for Applied Data Science, Nuffield Department of Primary Care Health Sciences, University of Oxford, OX26GG, UK
+2.  Nuffield Department of Primary Care Health Sciences, University of Oxford, OX26GG, UK
+
+# Abstract
+
+## Background
+
+In England, tirzepatide was recommended for treating type 2 diabetes through the National Health Service (NHS) in October 2023, and later rolled out for weight management in primary care in June 2025. Integrated Care Boards (ICBs) are legally responsible for funding and managing the phased, local rollout of tirzepatide for weight management which may lead to variation in prescribing.
+
+## Aim
+
+To describe trends and variation in tirzepatide prescribing in primary care across ICBs after tirzepatide licensing for weight management.
+
+## Design and Setting
+
+Descriptive study using prescribing data from all NHS general practices in England (`{r} formatted_date(start_date)` - `{r} formatted_date(end_date)`).
+
+## Method
+
+We analysed the following tirzepatide measures: i) trends in monthly prescribing rates overall and by strength; ii) trends in monthly prescribing rates as a proportion of the Quality and Outcomes Framework (QOF) obesity rate at ICB-level; iii) prescribing variation within ICBs, iv) total reimbursement cost by month.
+
+## Results
+
+Overall, tirzepatide prescribing increased from `{r} formatted_decimal(df_tirzepatide_england |>filter(month==rollout_start_date) |> pull(rateper1000))` items per 1,000 registered patients in the first month of the rollout to `{r} formatted_decimal(df_tirzepatide_england |>filter(month==end_date) |> pull(rateper1000))` items per 1,000 registered patients in `{r} formatted_date(end_date)`. The prescribing rate per 1,000 patients by ICB ranged from `{r} formatted_decimal(df_rateper1000_min |> pull(rateper1000))` (`{r} icb_name_pretty(df_rateper1000_min |> pull(icb_name))`) to `{r} formatted_decimal(df_rateper1000_max |> pull(rateper1000))` (`{r} icb_name_pretty(df_rateper1000_max |> pull(icb_name))`) in `{r} formatted_date(end_date)`. During the QOF 2026 period `{r} formatted_date(start_date_qof)` to `{r} formatted_date(end_date_qof)` the prescribing rate per 1,000 obesity register increased from `{r} formatted_decimal(df_tirzepatide_england_qof |>filter(month==start_date_qof) |>pull(rateper1000register))` to `{r} formatted_decimal(df_tirzepatide_england_qof |>filter(month==end_date_qof) |>pull(rateper1000register))` items per 1,000 QOF obesity register size.
+
+## Conclusion
+
+We found substantial variation in tirzepatide prescribing by ICB, which may reflect inequities in access to tirzepatide. This variation does not appear to be fully explained by variation in obesity rates within ICBs.
+
+## Keywords
+
+Primary Health Care, Tirzepatide, Orlistat, Glucagon-Like Peptide 1, Obesity Management, Drug Prescriptions 
+
+# Background
+
+As of the most recent Health Survey for England in 2022, 29% of adults in England were living with obesity and 35% were classified as overweight.[@england_nhs_nodate] Obesity is associated with an increased risk of chronic conditions, including type 2 diabetes, cardiovascular disease, joint problems, mental health problems and some cancers.[@england_nhs_nodate] In addition, obesity is associated with substantial costs to the National Health Service (NHS) and wider economic impacts through reduced productivity and other health related costs.[@noauthor_health_nodate]
+
+In December 2024, the National Institute for Health and Care Excellence (NICE) recommended tirzepatide for weight management. A phased rollout of tirzepatide for weight management via NHS primary care started on 23 June 2025 (Supplementary Box 1). Integrated Care Boards (ICBs) are legally responsible for funding and managing this phased, local rollout of tirzepatide based on NICE recommendations .
+
+The Bennett Institute for Applied Data Science’s OpenPrescribing service (openprescribing.net) is a publicly funded and accessible explorer for NHS primary care prescribing data. It shows high-level prescribing trends for tirzepatide across all GP practices in NHS England for the last five years. Data from OpenPrescribing highlights concerns there may be substantial geographic variation in accessibility [@thomas_patients_2026], as has been seen in the rollout of similar GLP-1 medicines.[@de_bray_variation_2026] Therefore, our objectives were to: (1) describe trends in tirzepatide prescribing in primary care in England and how it varies across ICBs; (2) describe how tirzepatide prescribing varies by obesity rate at the level of ICBs and (3) describe the changes in orlistat (as the only other weight management medication recommended by NICE guidance for use in NHS primary care for obesity) prescribing following the introduction of tirzepatide.
+
+::: callout-note
+## Box 1 - Recommendations for tirzepatide for weight management in the NHS
+
+**Tirzepatide** **Timeline** October 2023:Tirzepatide was first recommended as an option for treating type 2 diabetes in adults via NICE Technology Assessment 924.[@noauthor_tirzepatide_2023]
+
+December 2024: NICE technology appraisal TA1026 recommended the use of tirzepatide for obesity and weight management. TA1026 outlined a cohorting approach for the initial 3 years of implementation, from 2025–2028. Under this approach patient eligibility will increase in stages to approximately 220,000 patients after the first 3 years.[@noauthor_tirzepatide_nodate-1]
+
+March 2025: NHS England published an interim commissioning guidance detailing eligible patient cohorts, prioritisation strategy and phased implementation of tirzepatide across specialist weight management services and primary care settings.[@england_national_health_service_nhs_nodate]
+
+June 2025: Tirzepatide was rolled out for weight management in primary care.
+
+**Recommended dosing regime** An initial 2.5 mg dose once weekly for 4 weeks, then increased to 5 mg once weekly for at least 4 weeks, then increased if necessary up to 15 mg once weekly, doses should be increased in steps of 2.5 mg at intervals of at least 4 weeks.[@noauthor_drugs_nodate-1]
+
+**Eligibility criteria** During the study period (`{r} formatted_date(start_date)`) to `{r} formatted_date(end_date)`) the eligibility criteria for weight management was:\
+≥4 ‘qualifying’ comorbidities (hypertension, dyslipidaemia, obstructive sleep apnoea, cardiovascular disease, and type 2 diabetes mellitus) : Body mass index (BMI) of either at least 40 kg/m^2^ or at least 37.5 kg/m^2^ for people from South Asian, Chinese, other Asian, Middle Eastern, Black African or African-Caribbean ethnic backgrounds.
+:::
+
+# Methods
+
+## Study Design
+
+We conducted a descriptive study of tirzepatide and orlistat prescribing at `{r} formatted_num(all_practices)` NHS general practices in England between `{r} formatted_date(start_date)` and `{r} formatted_date(end_date)`.
+
+## Data source
+
+### OpenPrescribing database
+
+The NHS Business Services Authority (NHSBSA) publishes monthly data on items dispensed by community pharmacies, and the associated reimbursement cost, for medicines prescribed by GPs in England.[@noauthor_openprescribing_nodate] This data is collated and standardised (as previously described [@curtis_openprescribing_2018]) by the Bennett Institute and made available in the OpenPrescribing database, which was the primary source of data for this study. We extracted data for GP practices, excluding other organisations such as prisons and hospitals according to the NHS Digital dataset of practice characteristics. We assigned ICBs by the practice’s ICB at study end. We extracted the number of registered patients per practice, published by NHS Digital[@noauthor_practice_nodate], via OpenPrescribing.
+
+We defined tirzepatide using British National Formulary (BNF) codes starting 0601023AZ.[@noauthor_prescribing_nodate-1] Analyses were restricted to strengths included in the dosage in the marketing authorisation for tirzepatide (namely 2.5mg/0.6ml, 5mg/0.6ml, 7.5mg/0.6ml, 10mg/0.6ml, 12.5mg/0.6ml and 15mg/0.6ml).[@noauthor_medicinal_nodate] Tirzepatide is licensed for both type 2 diabetes and weight management. However, it is not possible to distinguish between indications based on formulation or strength.
+
+We defined orlistat using BNF codes starting 0405010P0. Analyses were restricted to 120mg strength as indicated in the NICE guidance for orlistat.[@noauthor_prescribing_nodate-2] Orlistat is only licensed for weight management.
+
+For both tirzepatide and orlistat, items are defined as the count of the number of times a medicine has been dispensed. Items do not take into account the quantity of medicine prescribed.
+
+### Quality and Outcomes Framework Obesity Register
+
+We used the Quality and Outcomes Framework (QOF) register to obtain obesity prevalence by ICB. The QOF obesity domain indicator incentivises practices to identify and record obesity in patients 18 years and older. The indicator is defined as the proportion of adult patients registered at the practice with a BMI recorded within the QOF reporting period which meets the ethnicity-adjusted obesity threshold. The adjusted threshold for obesity is either a BMI ≥30 kg/m^2^ or ≥27.5 kg/m^2^ for people of South Asian, Chinese, other Asian, Middle Eastern, Black African or African-Caribbean family background. We downloaded QOF data via NHS Digital.[@noauthor_quality_nodate] QOF prevalence rates were available as yearly data extracts, with the reporting year April 2025 to March 2026. For each month, analysis per 1,000 patients on the QOF obesity register was restricted to practices which were both included in the main analysis and included in the QOF obesity register. The OpenPrescribing database will include prescriptions for patients who have not been included in the QOF obesity register.
+
+## Analysis
+
+Our primary aim was to describe the rate of tirzepatide prescribing by month, at national and at ICB level, for the number of items per 1,000 registered patients. In order to investigate practice concordance with recommended dosing regimes we also reported the rate of prescribing of tirzepatide per 1,000 registered patients aggregated by strength at both national and at ICB level. In order to investigate the variation of prescribing within ICBs we reported practice-level tirzepatide prescribing rates and the within-ICB prescribing rate deciles for the final study month, `{r} formatted_date(end_date)`. 
+
+To explore whether variation in tirzepatide reporting might be a consequence of varying obesity prevalence we plotted the tirzepatide prescribing rate per 1,000 registered patients against the tirzepatide prescribing rate per 1,000 patients on the QOF obesity register for the final month of the QOF 2026 period `{r} formatted_date(end_date_qof)`.
+
+To explore whether orlistat prescribing was impacted by the introduction of tirzepatide we reported the rate of orlistat prescribing by month, defined as the number of items per 1,000 registered patients, at national and at ICB level.
+
+We restricted our prescription cost analysis to tirzepatide prescribing at a national level. We reported the total reimbursement cost by month.
+
+The study period was `{r} formatted_date(start_date)` to `{r} formatted_date(end_date)` for the rate per 1,000 registered patients analysis. The latest available QOF recorded obesity prevalence was for the period `{r} formatted_date(start_date_qof)` to `{r} formatted_date(end_date_qof)`. Analysis of prescribing rates per QOF recorded obesity prevalence was, therefore, restricted to `{r} formatted_date(start_date_qof)` to `{r} formatted_date(end_date_qof)` with the 2025/26 obesity prevalence as the denominator.
+
+## Software, code, and reproducibility
+
+Data management and analyses were conducted using R version 4.0.2. Code for data management and analysis, as well as codelists, are archived online (https://github.com/andrewscolm/obesity_glp1). We used ChatGPT (GPT-6, OpenAI) for assistance with language editing. All scientific content, analysis, and conclusions were generated by the authors and remain their sole responsibility.
+
+# Results
+
+From `{r} formatted_date(start_date)` to `{r} formatted_date(end_date)` the number of patients registered to a practice in England increased from `{r} formatted_num(df_tirzepatide_england |> filter(month==start_date) |> pull(total_list_size))` to `{r} formatted_num(df_tirzepatide_england |> filter(month==end_date) |> pull(total_list_size))`. In the same period, the number of practices decreased from `{r} formatted_num(df_practice_counts |> filter(month==start_date) |> pull(n))` practices in `{r} formatted_date(start_date)` to `{r} formatted_num(df_practice_counts |> filter(month==end_date) |> pull(n))` (`{r} formatted_num(all_practices)` unique GP practices in total from 36 ICBs).
+
+## Tirzepatide prescribing per 1,000 registered patients. 
+
+**Tirzepatide prescribing across England** The NICE diabetes guidance was introduced in October 2023, and the first observed prescribing was February 2024 and increased steadily to `{r} formatted_decimal(df_tirzepatide_england |>filter(month==as.Date("2025-01-01")) |> pull(rateper1000))` items per 1,000 registered patients by January 2025, following the introduction of the NICE obesity guideline. After this, the rate dipped slightly to `{r} formatted_decimal(df_tirzepatide_england |>filter(month==as.Date("2025-02-01")) |> pull(rateper1000))`, then continued to increase, with occasional fluctuations, until `{r} formatted_date(end_date)` when the national prescribing rate was `{r} formatted_decimal(df_tirzepatide_england |>filter(month==end_date) |> pull(rateper1000))` items per 1,000 registered patients. All practices had a lag between tirzepatide being licensed for diabetes and initiating prescribing (@fig-england-time-series).
+
+**Tirzepatide prescribing across ICBs** The overall prescribing rate of tirzepatide varied across ICBs (@fig-icb-time-series). The timing of the first prescription ranged from `{r} formatted_date(min_month)` (21 ICBs, 58%) to `{r} formatted_date(max_month)` (2 ICBs, 6%: NHS Derby and Derbyshire ICB and NHS Dorset ICB). By `{r} formatted_date(end_date)` the prescribing rate by ICB ranged from `{r} formatted_decimal(df_rateper1000_min |> pull(rateper1000))` items per 1,000 patients (`{r} icb_name_pretty(df_rateper1000_min |> pull(icb_name))`,`{r} icb_name_pretty(df_rateper1000_min |> pull(region))`) to `{r} formatted_decimal(df_rateper1000_max |> pull(rateper1000))` items per 1,000 patients (`{r} icb_name_pretty(df_rateper1000_max |> pull(icb_name))`,`{r} icb_name_pretty(df_rateper1000_max |> pull(region))`). All ICBs, other than NHS Derby and Derbyshire and NHS Staffordshire and Stoke-On-Trent (both Midlands), experienced either a temporary drop or flattening of prescribing rate immediately after tirzepatide was approved for weight management.
+
+**Tirzepatide prescribing within ICBs** We saw considerable variation in the prescribing rates of individual practices across England as a whole (@suppfig-funnel) and within ICBs (@fig-within-icb). The timing of the first prescription ranged from `{r} formatted_date(min_month_practice)` (`{r} n_practice_min_month` practices) (`{r} formatted_perc(perc_practice_min_month)`%) to `{r} formatted_date(max_month_practice)` (`{r} n_practice_max_month` practices) (`{r} formatted_perc(perc_practice_max_month)`%). `{r} icb_name_pretty(min_icb_range |> pull(icb_name))` had the smallest range in practice prescribing rate (`{r} formatted_decimal(min_icb_range$min)` - `{r} formatted_decimal(min_icb_range$max)` items per 1,000 registered patients) and `{r} icb_name_pretty(max_icb_range |> pull(icb_name))` had the largest range (`{r} formatted_decimal(max_icb_range$min)` - `{r} formatted_decimal(max_icb_range$max)` items per 1,000 registered patients). In `{r} formatted_date(end_date)`, `{r} noprescrib` (`{r} formatted_perc(noprescrib / df_tirzepatide_practice |>  filter(month == end_date) |>   distinct(practice) |>  nrow() *100)`%) practices did not prescribe any strength of tirzepatide. The prescribing rate by practice ranged from `{r} formatted_decimal(df_rateper1000_min_practice |> pull(rateper1000))` items per 1,000 patients to `{r} formatted_decimal(df_rateper1000_max_practice |> pull(rateper1000))` items per 1,000 patients.
+
+**Tirzepatide prescribing by strength** Across England as a whole 5mg / 0.6ml was the most commonly prescribed strength of tirzepatide. Patients should be initiated on a dose of 2.5mg / 0.6ml. In the early months of the rollout, 2.5mg / 0.6ml was the most frequently prescribed dose before the higher doses became more commonly prescribed. Prescribing rates of the highest strength (15mg / 0.6ml) remain relatively low (@suppfig-tirzepatide_strength-england). By `{r} formatted_date(end_date)` the most commonly prescribed strength was 5mg / 0.6ml (`{r} formatted_decimal(df_tirzepatide_england_strength |> filter(month==end_date,strength=="5mg / 0.6ml") |> pull(rateper1000))` items per 1,000 patients) followed by 7.5mg / 0.6ml (`{r} formatted_decimal(df_tirzepatide_england_strength |> filter(month==end_date,strength=="7.5mg / 0.6ml") |> pull(rateper1000))` items per 1,000 patients) and 10mg / 0.6ml (`{r} formatted_decimal(df_tirzepatide_england_strength |> filter(month==end_date,strength=="10mg / 0.6ml") |> pull(rateper1000))` items per 1,000 patients). 2.5mg / 0.6ml was the third least commonly prescribed strength (`{r} formatted_decimal(df_tirzepatide_england_strength |> filter(month==end_date,strength=="2.5mg / 0.6ml") |> pull(rateper1000))` items per 1,000 patients) ahead of 15mg / 0.6ml (`{r} formatted_decimal(df_tirzepatide_england_strength |> filter(month==end_date,strength=="15mg / 0.6ml") |> pull(rateper1000))` items per 1,000 patients) and 12.5mg / 0.6ml (`{r} formatted_decimal(df_tirzepatide_england_strength |> filter(month==end_date,strength=="12.5mg / 0.6ml") |> pull(rateper1000))` items per 1,000 patients). The transient drops in prescribing rates of tirzepatide in January 2025 (following the introduction of the NICE obesity guidance) and in August 2025 were seen across all strengths.
+
+## Tirzepatide prescribing per number of patients on the QOF obesity register. . 
+
+**QOF obesity register recording by practice**
+
+Of the `{r} formatted_num(N_practice_at_qof_end)` practices included in the main analysis in `{r} formatted_date(end_date)`, all but one also contributed to the QOF recorded obesity prevalence. Among these practices, the proportion of registered patients recorded on the QOF obesity register varied from `{r} formatted_decimal(min_reg_per_list)`% to `{r} formatted_decimal(max_reg_per_list)`% (median `{r} formatted_decimal(median_ob_rate)`%; IQR: `{r} formatted_decimal(iqr_ob_rate)` percentage points).
+
+**Tirzepatide prescribing by obesity across England** During the QOF 2026 period `{r} formatted_date(start_date_qof)` to `{r} formatted_date(end_date_qof)` the prescribing rate per 1,000 patients on the QOF obesity register increased from `{r} formatted_decimal(df_tirzepatide_england_qof |>filter(month==start_date_qof) |>pull(rateper1000register))` to `{r} formatted_decimal(df_tirzepatide_england_qof |>filter(month==end_date_qof) |>pull(rateper1000register))`. There was a transient drop in prescribing rate in August 2025 (@suppfig-obesity-england).
+
+**Tirzepatide prescribing by obesity across ICBs** The overall prescribing rate of tirzepatide varied both across ICBs and within regions (@suppfig-qof-icb). The South West had the ICB with the lowest (NHS Dorset ICB) and the second highest prescribing rate (NHS Cornwall & The Isles Of Scilly ICB). In `{r} formatted_date(end_date_qof)` the prescribing rate by ICB ranged from `{r} formatted_decimal(df_rateper1000_obesity_min|> pull(rateper1000register))` items per 1,000 patients on the QOF obesity register (`{r} icb_name_pretty(df_rateper1000_obesity_min|> pull(icb_name))`) to `{r} formatted_decimal(df_rateper1000_obesity_max |> pull(rateper1000register))` items per 1,000 patients on the QOF obesity register (`{r} icb_name_pretty(df_rateper1000_obesity_max |> pull(icb_name))`). All ICBs experienced either a temporary drop or flattening of prescribing rate in August 2025.
+
+## Orlistat prescribing per 1,000 registered patients:
+
+Orlistat was consistently prescribed but at low rates in all ICBs throughout the study period (@suppfig-orlistat-england). Orlistat 120mg prescribing rate was consistently lowest in `{r} icb_name_pretty(df_orlistat_rateper1000_min  |> pull(icb_name))` (@suppfig-orlistat-icb). In `{r} formatted_date(end_date)` the prescribing rate of orlistat by ICBs ranged from `{r} formatted_decimal(df_orlistat_rateper1000_min  |> pull(rateper1000))` items per 1,000 patients (`{r} icb_name_pretty(df_orlistat_rateper1000_min  |> pull(icb_name))`) to `{r} formatted_decimal(df_orlistat_rateper1000_max  |> pull(rateper1000))` items per 1,000 patients (`{r} icb_name_pretty(df_orlistat_rateper1000_max  |> pull(icb_name))`).
+
+## Prescription cost analysis
+
+The total reimbursement cost rose throughout the study period, reflecting both the increase in tirzepatide prescribing and the September 2025 price increase. Total reimbursement costs increased from £22 million in the month preceding the price increase to £64 million in the following month. By May 2026, monthly reimbursement costs across England had risen to £72 million.
+
+# Discussion
+
+## Summary
+
+Tirzepatide has received substantial public attention due to its effectiveness in promoting weight loss. The high demand for tirzepatide has led to concerns over the ability of the NHS to manage demand for weight-loss drugs. In this descriptive study using OpenPrescribing dispensing data we found substantial variation in prescribing rates of tirzepatide at ICB and regional level (range `{r} formatted_decimal(df_rateper1000_min |> pull(rateper1000))` items per 1,000 patients to `{r} formatted_decimal(df_rateper1000_max |> pull(rateper1000))` items per 1,000 patients across ICBs). There was a similarly substantial amount of variation when accounting for the number of patients on the QOF obesity register (`{r} formatted_decimal(df_rateper1000_obesity_min|> pull(rateper1000register))` items per 1,000 patients on the QOF obesity register to `{r} formatted_decimal(df_rateper1000_obesity_max |> pull(rateper1000register))` items per 1,000 patients on the QOF obesity register) indicating that there are factors other than obesity rate driving the variation in prescribing rate.
+
+The recommended dosing regimen for tirzepatide is an initial dose of 2.5 mg for 4 weeks, then increased, if appropriate if necessary up to 15 mg in steps of 2.5 mg at intervals of at least 4 weeks. NICE recommends maintenance doses of 5mg, 10mg, or 15 mg. [@noauthor_prescribing_nodate] Dose titration may vary considerably depending on the individual patient toleration of adverse effects and clinical response. We found that 5mg was the most commonly prescribed strength by all ICBs and, nationally, 2.5mg was the third least commonly prescribed strength behind 12.5mg and 15 mg. There are several possible explanations for this lower prescribing of higher doses: higher doses of tirzepatide are associated with an increased risk of gastrointestinal side effects and other tolerability issues,[@ceriello_causes_2026]. It is also possible that patients may be satisfied with the rate or amount of weight loss they are achieving at a lower dose, and not wish to continue dose escalation, as has been previously described in Danish users of semaglutide for weight loss.[@graabaek_this_2025] There are also several potential clinician- and service-related factors that may be of relevance. “Therapeutic inertia” is a well-described phenomenon in the management of chronic disease in which there is a failure to initiate or intensify clinically indicated treatment [@phillips_clinical_2001], and is a recognised barrier to optimal management of cardiometabolic diseases such as type 2 diabetes [@khunti_therapeutic_2018]. Clinician-related factors such as concerns about treatment safety, unfamiliarity with dosing regimes or uncertainty around clinical targets, as well as lack of knowledge or confidence have all been suggested to be contributory [@rodriguez_therapeutic_2024, @usherwood_therapeutic_2024]. Service-level barriers such as availability of appointments for review and dose titration may be a limiting factor in some practices or regions, though it is not possible to explore any such potential association in this dataset.
+
+We hypothesised that orlistat prescribing could be impacted by the introduction of tirzepatide. Either lowering due to the lack of efficacy compared to tirzepatide, or increasing due to the increased interest in weight loss drugs and presentation to discuss this in primary care consultations, particularly for those currently ineligible for tirzepatide treatment on the NHS. However, we did not find a substantial impact. Orlistat prescribing remained relatively low throughout the study period.[@mahase_mounjaro_2026]
+
+## Strengths and limitations
+
+We used dispensing data from community pharmacies for medicines prescribed in all typical general practices in England, thus representing prescribing practices in primary care in England well. However, it does not capture prescribing via tier 3 weight management services or via private prescribing, which is now estimated to account for almost 90% of all weight loss medication prescriptions in England.[@health_and_social_care_committee_food_2027] There is regional variation in access to local pathways for weight management services. For example, we observed low prescribing rates in Dorset however this may be indicative of active weight management services, such as NHS Dorset’s Weight Management Referral Hub[@gamwell_weight_nodate], rather than a lack of access to or engagement with tirzepatide therapy.
+
+OpenPrescribing data consists of the openly available English Prescribing dataset (EPD) which is aggregated at practice level and not linked with person-level data. As such we are unable to investigate the impact of patient demographics on prescribing rates. Patient-level data from nationally representative primary care sources such as OpenSAFELY[@andrews_opensafely_2022] should be used to understand practice and patient-level factors that may be driving this variation and whether these represent inequalities in access to treatment.
+
+With this data we are able to observe and describe trends but not able to establish cause. For example, we saw a transient dip in prescribing across all ICBs in August 2025. This coincided with the September 2025 increase in the UK purchase price of tirzepatide. [@noauthor_mounjaro_nodate] While this may be indicative of the influence of the private market, on the supply and demand of tirzepatide we are unable to attribute the prescribing dip to the price increase.
+
+Tirzepatide is licensed for both type 2 diabetes and weight management. However, it is not possible to distinguish between indications based on formulation or strength. We are, therefore, unable to determine how much of the prescribing patterns we observed are attributable to the rollout of tirzepatide for weight management and how much is a continuation of the rollout for type 2 diabetes. The majority of practices were prescribing tirzepatide before it was made available for weight management in primary care. We found little change in the prescribing pattern after the weight management guidance came into effect, which may indicate that tirzepatide prescribing is still dominated by type 2 diabetes, and a slower roll out for weight management.
+
+We assigned ICBs by the practice’s ICB at study end, which may not represent the practice ICB at the time of dispensing. NHS Essex, NHS Hampshire and Isle of Wight, NHS Thames Valley; NHS Central East; NHS Surrey and Sussex; NHS Norfolk and Suffolk; and NHS West and North London Integrated Care Boards were launched on 1 April 2026. They were all formed by merging smaller ICBs. Although using the practice ICB at study end may hide the impact of local ICB led delivery models we would expect significant overlap with the leadership group pre and post merger.
+
+We used the number of items rather than the quantity of medicines prescribed. This does not account for repeat prescriptions. Some of the variation in items prescribed might be driven variation in duration of repeat prescriptions. The duration of repeat prescriptions has been shown to vary by ICB for similar medications. [@mackenna_variation_2025] In addition, tirzepatide is licensed in both a single-use and a multidose pre-filled pen form. The tirzepatide multidose pen contains four doses so one multidose pen will last for one month. There have been some reports that prescribers are requesting four multidose pens per month in error. [@noauthor_possible_nodate] We did not investigate this possible excess. 
+
+The eligibility criteria for the QOF obesity register is not consistent year to year, with many QOF indicators suspended between 2021 and April 2022[@noauthor_quality_2019]. Therefore, we were unable to look at QOF obesity register dates over multiple years and focussed the obesity analysis on the most recent year only. However, the ICB-level prescribing rates by practice list size population was well correlated with the prescribing rate by obesity register size (@suppfig-icb-rate-by-rate), suggesting that, at ICB-level, variation in rates by list size were a reasonable approximation for variation rates by obesity register size. Although participation in QOF is voluntary, participation rates are high, with coverage of 98.3% for the 2025/26 period. [@noauthor_quality_nodate] QOF financially rewards clinical management of obesity, however, it is known to underestimate the true prevalence of obesity. BMI recording has been shown to strongly vary by age, sex, ethnicity, deprivation and cardiometabolic disease. [@fatima_inequalities_2026] We saw considerable variation in the proportion of registered patients recorded on the QOF obesity register across practices (median `{r} formatted_perc(median_ob_rate)`%; IQR: `{r} formatted_perc(iqr_ob_rate)` percentage points).
+
+## Comparison with existing literature
+
+To our knowledge this article represents the first research using national data to describe variation in prescribing of tirzepatide in England at the practice and ICB level.
+
+Data obtained by the BMJ via a freedom of access request showed that in the first two months of roll out for weight management just 18 of 42 ICBs had started prescribing tirzepatide[@mahase_mounjaro_2025] and eight of England’s 42 ICBs were not prescribing tirzepatide after 6 months. [@mahase_mounjaro_2026] We found that all ICBs prescribed tirzepatide within the first month of the rollout. However, we could not distinguish between prescribing for diabetes and obesity, which could potentially explain the discrepancy.
+
+Coulman et al [@coulman_mapping_2026] used a combination of information requests and publically available information from ICB websites to categorise ICB delivery models. They found heterogeneity in the service models and local adaptations of access criteria implemented by ICBs. They reported that there was no detectable change in prescribing, between June 2025 and January 2026, attributable to obesity beyond expected background trends for diabetes. Their findings that the impact of decisions in the delivery model is leading to variation in patient access to tirzepatide is consistent with our findings of widespread variation in ICB prescribing.
+
+Jackson et al. [@jackson_prevalence_2026], using a nationally representative household survey of 5893 people in 2025, estimated that 2% \[95% CI 1.6%–2.4%\] of adults in the UK have used tirzepatide to support weight management. However, this includes private prescriptions. Private prescribing may dwarf prescribing in primary care. In August 2025 an estimated 1.4 million people in the UK were accessing GLP-1s through private online pharmacies [@refsum_anti-obesity_2025] compared to the `{r} formatted_num(df_tirzepatide_england |> filter(month==as.Date("2025-08-01")) |> pull(items))` items of tirzepatide we saw prescribed in primary care in the same month. While our study is unable evaluate private prescribing, these data suggest that the prevalence of weight management medication prescribing in the UK will increase significantly in the coming years as medications become more widely available.
+
+## Implications for research and/or practice
+
+There are important implications to be considered with regard to the rollout of tirzepatide and future rollouts of new drugs in primary care. Our analysis indicates variation in access to tirzepatide. Differences in the ability of ICBs to manage demand may be an important factor in inequity of access.
+
+Our findings have important implications for policymakers. Given that local prescribing patterns may be influenced by a complex interaction between the socio-economic, structural and environmental conditions of an area and its population, identifying ICB variation is an important first step to help to build a more comprehensive picture of the drivers of prescribing variability. For example, this study complements service evaluation work which in combination can be used to understand how ICB implementation plans have supported effective resource utilisation.
+
+This study sets the foundations to understand variation in tirzepatide prescribing. However, to investigate important factors such as inequalities in healthcare provision would require data linked to individual patient characteristics via secure platforms like OpenSAFELY. This patient level GP data would also enable us to differentiate indications for prescribing allowing us to distinguish between tirzepatide prescribing for diabetes and obesity, and ultimately evaluate how different prescribing patterns and patient demographics may impact patient outcomes.
+
+## Conclusion
+
+We found substantial variation in prescribing rates of tirzepatide by ICB, which may reflect inequities in access to tirzepatide. This variation does not appear to be fully explained by variation in obesity rates within ICBs.
+
+# Figures
+
+```{r}
+#| label: figures-setup
+#| include: false
+
+library(tidyverse)
+library(patchwork)
+library(glue)
+library(here)
+library(scales)
+library(rio)
+library(ggiraph)
+
+source(here("analysis", "functions", "plot_functions.R"))
+source(here("analysis", "design", "design.r"))
+
+
+legend_levels <- rev(c("Mean", "Median", "IQR Low", "IQR High", "ICB"))
+text_size <- 20
+
+# Set dates ----
+
+plot_date_breaks <- c(
+  seq(as.Date("2023-01-01"), as.Date("2026-06-01"), "6 months"),
+  end_date
+)
+
+# Load data ----
+
+df_tirzepatide_icb_month <- rio::import(here(
+  "data",
+  "df_tirzepatide_icb.parquet"
+)) %>%
+  mutate(
+    icb_name = tools::toTitleCase(str_to_lower(gsub(
+      "NHS | INTEGRATED CARE BOARD",
+      "",
+      icb_name
+    )))
+  ) %>%
+  left_join(df_regions, by = c("regional_team" = "code"))
+
+
+df_tirzepatide_icb_month_qof <- rio::import(here(
+  "data",
+  "df_tirzepatide_icb_qof.parquet"
+)) %>%
+  mutate(
+    icb_name = tools::toTitleCase(str_to_lower(gsub(
+      "NHS | INTEGRATED CARE BOARD",
+      "",
+      icb_name
+    )))
+  ) %>%
+  left_join(df_regions, by = c("regional_team" = "code"))
+
+
+df_tirzepatide_icb_strength_month <- rio::import(here(
+  "data",
+  "df_tirzepatide_icb_strength.parquet"
+)) %>%
+  mutate(
+    icb_name = tools::toTitleCase(str_to_lower(gsub(
+      "NHS | INTEGRATED CARE BOARD",
+      "",
+      icb_name
+    )))
+  ) %>%
+  left_join(df_regions, by = c("regional_team" = "code"))
+
+
+df_tirzepatide_england_strength <- df_tirzepatide_england_strength %>%
+  mutate(
+    icb_name = "",
+    region = ""
+  )
+
+df_tirzepatide_england <- df_tirzepatide_england %>%
+  mutate(icb_name = "", region = "")
+
+df_orlistat_england <- df_orlistat_england %>%
+  mutate(icb_name = "", region = "")
+
+df_orlistat_icb_month <- df_orlistat_icb %>%
+  mutate(
+    icb_name = tools::toTitleCase(str_to_lower(gsub(
+      "NHS | INTEGRATED CARE BOARD",
+      "",
+      icb_name
+    )))
+  ) %>%
+  left_join(df_regions, by = c("regional_team" = "code"))
+
+
+df_tirzepatide_practice_qof <-
+  rio::import(here(
+    "data",
+    "df_tirzepatide_practice_qof.parquet"
+  )) |>
+  mutate(icb_name = icb_name_pretty(icb_name))
+
+df_gp_names <-
+  rio::import(here(
+    "data",
+    "op_df_gp_practices.parquet"
+  )) |>
+  select(code, name)
+
+df_tirzepatide_practice_qof <- df_tirzepatide_practice_qof |>
+  left_join(df_gp_names, by = join_by(practice == code)) |>
+  mutate(name = glue("{icb_name_pretty(name)}, {icb_name_pretty(icb_name)}"))
+
+
+icb_summary_colors <- c(
+  get_color_palette("icb_summary")
+)
+```
+
+```{r}
+#| label: fig-england-time-series-cost
+#| fig-cap: Tirzepatide prescribing rates for England per 1,000 registered patients. The dashed line indicates the date that NICE Technology appraisal guidance (TA924) recommended tirzepatide as an option for treating type 2 diabetes. The dotted line indicates the date that NICE Technology appraisal guidance (TA1026) recommended tirzepatide as an option for obesity and weight management. 
+#| fig-width: 36
+#| fig-height: 28
+
+df_tirzepatide_cost_england_plot <- df_tirzepatide_england |>
+  mutate(
+    net_cost = case_when(net_cost == 0 ~ NA, .default = net_cost),
+    year = year(month)
+  )
+
+df_tirzepatide_cost_england_year <- df_tirzepatide_cost_england_plot |>
+  summarise(
+    net_cost = sum(net_cost, na.rm = TRUE),
+    .by = year
+  )
+
+df_tirzepatide_england_period <- df_tirzepatide_cost_england_plot |>
+  filter(month >= as.Date("2025-04-01") & month <= end_date_qof) |>
+  summarise(
+    net_cost = sum(net_cost, na.rm = TRUE)
+  )
+
+
+# |>
+# mutate(drug = "Tirzepatide") |>
+# rows_append(df_orlistat_england |> mutate(drug = "Orlistat"))
+
+all_england_cost_plot <- ggplot(
+  df_tirzepatide_cost_england_plot,
+  aes(x = month, y = net_cost)
+) +
+  geom_line(color = "#e84a5f") +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_price_increase),
+      linetype = "September 2025 tirzepatide price increase"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  # geom_vline(
+  #   aes(
+  #     xintercept = as.POSIXct(date_tirzepatide_ng),
+  #     linetype = "NICE weight management guidance"
+  #   ),
+  #   color = "grey40",
+  #   alpha = 1,
+  #   linewidth = 1.2
+  # ) +
+  # geom_vline(
+  #   aes(
+  #     xintercept = as.POSIXct(date_tirzepatide_enacted),
+  #     linetype = "Made available for weight management"
+  #   ),
+  #   color = "grey40",
+  #   alpha = 1,
+  #   linewidth = 1.2,
+  # ) +
+  scale_linetype_manual(
+    values = c(
+      "NICE diabetes guidance" = "dotted",
+      "NICE weight management guidance" = "dashed",
+      "Made available for weight management" = "longdash",
+      "September 2025 tirzepatide price increase" = "dashed"
+    ),
+    breaks = c(
+      "NICE diabetes guidance",
+      "NICE weight management guidance",
+      "Made available for weight management",
+      "September 2025 tirzepatide price increase"
+    )
+  ) +
+  # scale_x_date(
+  #   breaks = plot_date_breaks,
+  #   labels = date_format("%b %Y")
+  # ) +
+  scale_y_continuous(limits = c(0, NA), labels = formatted_num) +
+  theme_bw() +
+  theme(
+    legend.title = element_blank(),
+    legend.text = element_text(size = text_size),
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    axis.text = element_text(size = text_size),
+    axis.title.y = element_text(size = text_size)
+  ) +
+  guides(
+    color = guide_legend(reverse = TRUE),
+    linetype = guide_legend(
+      nrow = 2,
+      order = 2,
+    ),
+    linewidth = "none",
+    alpha = "none"
+  ) +
+  xlab("") +
+  ylab("Total tirzepatide costs (£)") +
+  theme(
+    axis.text.x = element_text(angle = 90, size = 18),
+    axis.ticks.x = element_line()
+  )
+
+all_england_cost_plot
+
+ggsave(
+  filename = here::here(
+    "output",
+    "protocol",
+    "all_england_tirzepatide_cost.png"
+  ),
+  all_england_cost_plot,
+  dpi = 800,
+  width = 36,
+  height = 28,
+  units = "cm"
+)
+```
+
+## Figure 1
+
+```{r}
+#| label: fig-england-time-series
+#| fig-cap: Tirzepatide prescribing rates for England per 1,000 registered patients. The dashed line indicates the date that NICE Technology appraisal guidance (TA924) recommended tirzepatide as an option for treating type 2 diabetes. The dotted line indicates the date that NICE Technology appraisal guidance (TA1026) recommended tirzepatide as an option for obesity and weight management. 
+#| fig-width: 36
+#| fig-height: 28
+
+df_tirzepatide_england_plot <- df_tirzepatide_england |>
+  mutate(rateper1000 = case_when(rateper1000 == 0 ~ NA, .default = rateper1000))
+
+all_england_plot <- ggplot(
+  df_tirzepatide_england_plot,
+  aes(x = month, y = rateper1000)
+) +
+  geom_line(color = "#e84a5f") +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_diab),
+      linetype = "NICE diabetes guidance"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_ng),
+      linetype = "NICE weight management guidance"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2
+  ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_enacted),
+      linetype = "Made available for weight management"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  scale_linetype_manual(
+    values = c(
+      "NICE diabetes guidance" = "dotted",
+      "NICE weight management guidance" = "dashed",
+      "Made available for weight management" = "longdash"
+    ),
+    breaks = c(
+      "NICE diabetes guidance",
+      "NICE weight management guidance",
+      "Made available for weight management"
+    )
+  ) +
+  scale_x_date(
+    breaks = plot_date_breaks,
+    labels = date_format("%b %Y")
+  ) +
+  scale_y_continuous(limits = c(0, NA)) +
+  theme_bw() +
+  theme(
+    legend.title = element_blank(),
+    legend.text = element_text(size = text_size),
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    axis.text = element_text(size = text_size),
+    axis.title.y = element_text(size = text_size)
+  ) +
+  guides(
+    color = guide_legend(reverse = TRUE),
+    linetype = guide_legend(
+      nrow = 2,
+      order = 2,
+    ),
+    linewidth = "none",
+    alpha = "none"
+  ) +
+  xlab("") +
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients") +
+  theme(
+    axis.text.x = element_text(angle = 90, size = 18),
+    axis.ticks.x = element_line()
+  )
+
+all_england_plot
+
+ggsave(
+  filename = here::here(
+    "output",
+    "protocol",
+    "all_england_tirzepatide.png"
+  ),
+  all_england_plot,
+  dpi = 800,
+  width = 36,
+  height = 28,
+  units = "cm"
+)
+```
+
+## Figure 2
+
+```{r}
+#| label: fig-icb-time-series
+#| fig-cap: Tirzepatide prescribing rates per 1,000 registered patients by Integrated Care Board. The dashed line indicates the date that NICE Technology appraisal guidance (TA924) recommended tirzepatide as an option for treating type 2 diabetes. The dotted line indicates the date that NICE Technology appraisal guidance (TA1026) recommended tirzepatide as an option for obesity and weight management. 
+#| fig-width: 95
+#| fig-height: 70
+
+df_tirzepatide_icb_month_nas <- df_tirzepatide_icb_month |>
+  mutate(rateper1000 = case_when(rateper1000 == 0 ~ NA, .default = rateper1000))
+
+plot2 <- plot_by_icb_sorted_by_region_with_background(
+  df = df_tirzepatide_icb_month_nas,
+  drug = "Tirzepatide",
+  per = "registered patients",
+  plot_expr = expr(
+    plot_icb_with_background_color(
+      df = df,
+      icb_name = icb_name,
+      x_axis_text = add_x_axis_text,
+      y_axis_text = add_y_axis_text
+    )
+  ),
+  width = 100,
+  height = 70,
+  line_legend = get_col_pal_legend(palette_names = "icb_3"),
+  save_png = T,
+  png_filename = here::here("output", "protocol", "tirzepitide_icb_region.png")
+)
+
+
+print(plot2[[1]])
+```
+
+## Figure 3
+
+```{r}
+#| label: fig-icb-strength-time-series
+#| fig-cap: Tirzepatide prescribing rates per 1,000 registered patients by ICB aggregated by strength. The dashed line indicates the date that NICE Technology appraisal guidance (TA924) recommended tirzepatide as an option for treating type 2 diabetes. The dotted line indicates the date that NICE Technology appraisal guidance (TA1026) recommended tirzepatide as an option for obesity and weight management.
+#| fig-width: 35
+#| fig-height: 25
+
+df_tirzepatide_icb_strength_month_nas <- df_tirzepatide_icb_strength_month |>
+  mutate(rateper1000 = case_when(rateper1000 == 0 ~ NA, .default = rateper1000))
+
+plot3 <- plot_by_icb_sorted_by_region_with_background(
+  df = df_tirzepatide_icb_strength_month_nas,
+  drug = "Tirzepatide",
+  per = "registered patients",
+  plot_expr = expr(
+    plot_icb_tirzepatide_strength(
+      df = df,
+      icb_name = icb_name,
+      x_axis_text = add_x_axis_text,
+      y_axis_text = add_y_axis_text
+    )
+  ),
+  width = 110,
+  height = 70,
+  line_legend = get_col_pal_legend(palette_names = "tirz_strength_5"),
+  save_png = T,
+  png_filename = here::here(
+    "output",
+    "protocol",
+    "tirzepitide_icb_region_strength.png"
+  )
+)
+
+
+print(plot3[[1]])
+```
+
+## Figure 4
+
+```{r}
+#| label: fig-within-icb
+#| fig-cap: Variation of tirzepatide prescribing rates within ICB for May 2026, the final month of data. Each dot represents a practice, the intensity of blue indicates the within-ICB decile. 
+#| fig-width: 18
+#| fig-height: 15
+
+# Import data ----
+df_tirzepatide_practice <- rio::import(here(
+  "data",
+  "df_tirzepatide_practice.parquet"
+)) %>%
+  filter(month == as.Date("2025-05-01")) %>%
+  mutate(
+    icb_name = as.factor(tools::toTitleCase(str_to_lower(gsub(
+      "NHS | INTEGRATED CARE BOARD",
+      "",
+      icb_name
+    )))),
+    rate_plot = rateper1000, #pmin(rateper1000, max_rate_for_plot),
+    icb_name = fct_reorder(icb_name, rate_plot, .desc = TRUE),
+    icb_y = as.numeric(icb_name)
+  )
+
+# max_rate_for_plot <- 25
+max_rate_for_plot <- max(df_tirzepatide_practice$rateper1000)
+bar_height <- 0.55
+jitter_height <- 0.08
+
+decile_cols <- c(
+  "0-10%" = "white",
+  "10-20%" = "#E1F0F8",
+  "20-30%" = "#C8E4F3",
+  "30-40%" = "#9BCDE8",
+  "40-50%" = "#5A9DCA",
+  "50-60%" = "#5A9DCA",
+  "60-70%" = "#9BCDE8",
+  "70-80%" = "#C8E4F3",
+  "80-90%" = "#E1F0F8",
+  "90-100%" = "white"
+)
+
+decile_labels <- names(decile_cols)
+icb_levels <- levels(df_tirzepatide_practice$icb_name)
+
+# Settings ----
+
+# 2. Create shared quantile boundaries for each icb ----
+
+rect_df <- df_tirzepatide_practice %>%
+  group_by(icb_name, icb_y) %>%
+  summarise(
+    q = list(quantile(
+      rate_plot,
+      probs = seq(0, 1, by = 0.1),
+      na.rm = TRUE,
+      names = FALSE,
+      type = 7
+    )),
+    .groups = "drop"
+  ) %>%
+  unnest_wider(q, names_sep = "_") %>%
+  rename(
+    q0 = q_1,
+    q10 = q_2,
+    q20 = q_3,
+    q30 = q_4,
+    q40 = q_5,
+    q50 = q_6,
+    q60 = q_7,
+    q70 = q_8,
+    q80 = q_9,
+    q90 = q_10,
+    q100 = q_11
+  ) %>%
+  pivot_longer(
+    cols = starts_with("q"),
+    names_to = "q_name",
+    values_to = "boundary"
+  ) %>%
+  mutate(
+    q_num = as.numeric(gsub("q", "", q_name))
+  ) %>%
+  arrange(icb_name, q_num) %>%
+  group_by(icb_name, icb_y) %>%
+  mutate(
+    xmin = boundary,
+    xmax = lead(boundary),
+    decile_label = decile_labels[row_number()]
+  ) %>%
+  filter(!is.na(xmax)) %>%
+  ungroup() %>%
+  mutate(
+    decile_label = factor(decile_label, levels = decile_labels),
+    ymin = icb_y - bar_height / 2,
+    ymax = icb_y + bar_height / 2
+  )
+
+# 3. Plot ----
+
+decile_labels <- names(decile_cols)
+icb_levels <- levels(df_tirzepatide_practice$icb_name)
+
+ggplot() +
+  geom_rect(
+    data = rect_df,
+    aes(
+      xmin = xmin,
+      xmax = xmax,
+      ymin = ymin,
+      ymax = ymax,
+      fill = decile_label
+    ),
+    alpha = 0.75,
+    color = NA
+  ) +
+  geom_point(
+    data = df_tirzepatide_practice,
+    aes(x = rate_plot, y = icb_y),
+    position = position_jitter(height = jitter_height, width = 0),
+    size = 0.6,
+    alpha = 0.35,
+    color = "black"
+  ) +
+  scale_fill_manual(
+    values = decile_cols,
+    breaks = decile_labels,
+    drop = FALSE
+  ) +
+  scale_y_continuous(
+    breaks = seq_along(icb_levels),
+    labels = icb_levels,
+    expand = expansion(mult = c(0.01, 0.01))
+  ) +
+  scale_x_continuous(
+    trans = pseudo_log_trans(sigma = 0.1),
+    breaks = c(0, 0.1, 0.5, 1, 2, 5, 10, 20, 30),
+    labels = number_format(accuracy = 0.1),
+    # limits = c(0, max_rate_for_plot),
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  labs(
+    x = "Tirzepatide prescribing rate per 1,000",
+    y = NULL,
+    fill = "Within-icb decile"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom",
+    legend.title.position = "top",
+  )
+```
+
+# Supplementary plots
+
+# Supplementary Figure 1
+
+::: {#suppfig-tirzepatide_strength-england}
+```{r}
+#| fig-width: 18
+#| fig-height: 15
+
+tirzepatide_strength_plot <- plot_by_icb_sorted_by_region_with_background(
+  df = df_tirzepatide_england_strength,
+  drug = "Tirzepatide",
+  per = "registered patients",
+  plot_expr = expr(
+    plot_icb_tirzepatide_strength(
+      df = df,
+      icb_name = icb_name,
+      x_axis_text = add_x_axis_text,
+      y_axis_text = add_y_axis_text
+    )
+  ),
+  line_legend = get_col_pal_legend(palette_names = "tirz_strength_5")
+)
+
+tirzepatide_strength_plot[[1]]
+
+
+df_tirzepatide_strength_england_plot <- df_tirzepatide_england_strength |>
+  mutate(
+    rateper1000 = case_when(rateper1000 == 0 ~ NA, .default = rateper1000),
+    strength = factor(
+      strength,
+      levels = names(get_color_palette("tirz_strength_5"))
+    )
+  )
+
+all_england_strength_plot <- df_tirzepatide_strength_england_plot |>
+  ggplot() +
+  geom_line(
+    aes(x = month, y = rateper1000, , colour = strength)
+  ) +
+  scale_colour_manual(
+    values = get_color_palette(palette_names = "tirz_strength_5"),
+    name = "Strength"
+  ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_diab),
+      linetype = "NICE diabetes guidance"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_ng),
+      linetype = "NICE weight management guidance"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2
+  ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_enacted),
+      linetype = "Made available for weight management"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  scale_linetype_manual(
+    values = c(
+      "NICE diabetes guidance" = "dotted",
+      "NICE weight management guidance" = "dashed",
+      "Made available for weight management" = "longdash"
+    ),
+    breaks = c(
+      "NICE diabetes guidance",
+      "NICE weight management guidance",
+      "Made available for weight management"
+    )
+  ) +
+  scale_x_date(
+    breaks = plot_date_breaks,
+    labels = date_format("%b %Y")
+  ) +
+  scale_y_continuous(limits = c(0, NA)) +
+  theme_bw() +
+  theme(
+    legend.title = element_blank(),
+    legend.text = element_text(size = text_size),
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    legend.box = "vertical", # Stack the two legends
+    axis.text = element_text(size = text_size),
+    axis.title.y = element_text(size = text_size)
+  ) +
+  guides(
+    colour = guide_legend(
+      reverse = F,
+      order = 1
+    ),
+    linetype = guide_legend(
+      nrow = 1,
+      order = 2
+    ),
+    linewidth = "none",
+    alpha = "none"
+  ) +
+  xlab("") +
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients") +
+  theme(
+    axis.text.x = element_text(angle = 90, size = 18),
+    axis.ticks.x = element_line()
+  )
+
+all_england_strength_plot
+
+ggsave(
+  filename = here::here(
+    "output",
+    "protocol",
+    "all_england_strength_tirzepatide.png"
+  ),
+  all_england_strength_plot,
+  dpi = 800,
+  width = 42,
+  height = 28,
+  units = "cm"
+)
+```
+:::
+
+::: {#suppfig-funnel}
+```{r}
+#| fig-width: 18
+#| fig-height: 15
+
+df_tirzepatide_qof_practice_plot <- df_tirzepatide_practice_qof |>
+  mutate(items_1000 = items * 1000) |>
+  filter(month == end_date_qof)
+
+
+a <- funnel_plot(
+  df_tirzepatide_qof_practice_plot,
+  numerator = items,
+  denominator = register,
+  group = practice,
+  title = '',
+  data_type = "PR",
+  limit = 99,
+  draw_unadjusted = TRUE,
+  draw_adjusted = FALSE,
+  x_label = "Number of patients on the QOF obesity register",
+  y_label = "Tirzepatide prescribing rate by number of patients on the QOF obesity register",
+  label = NA,
+  theme = theme_bw()
+)
+
+fp <- plot(a)
+
+ggsave(
+  filename = here::here(
+    "output",
+    "protocol",
+    "funnel_plot.png"
+  ),
+  fp,
+  dpi = 800,
+  width = 22,
+  height = 15,
+  units = "cm"
+)
+```
+
+Funnel plot of tirzepatide prescribing rate by practice list size showing a high degree of variation in prescribng rate. Practice prescribing rate as of `r formatted_date(end_date_qof)` excluding practices with no items prescribed. If practice prescribing rate was based purely on obesity rate then we would expect 0.5% of practices to lie outside of the 99.5% limit (blue line) and 5% of practices to lie outside of the 95% limit (orange line).
+:::
+
+::: {#suppfig-obesity-england}
+```{r}
+#| fig-width: 18
+#| fig-height: 15
+
+all_england_obesity_plot <- ggplot(
+  df_tirzepatide_england_qof,
+  aes(x = month, y = rateper1000register)
+) +
+  geom_line(color = "#e84a5f") +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_enacted),
+      linetype = "Made available for weight management"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  scale_linetype_manual(
+    values = c(
+      "Made available for weight management" = "longdash"
+    ),
+    breaks = c(
+      "Made available for weight management"
+    )
+  ) +
+  scale_x_date(
+    limits = c(start_date_qof, end_date_qof),
+    labels = date_format("%b %Y")
+  ) +
+  scale_y_continuous(limits = c(0, NA)) +
+  theme_bw() +
+  theme(
+    legend.title = element_blank(),
+    legend.text = element_text(size = text_size),
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    axis.text = element_text(size = text_size),
+    axis.title.y = element_text(size = text_size)
+  ) +
+  guides(
+    color = guide_legend(reverse = TRUE),
+    linetype = guide_legend(
+      nrow = 2,
+      order = 2,
+    ),
+    linewidth = "none",
+    alpha = "none"
+  ) +
+  xlab("") +
+  ylab(
+    "Tirzepatide prescribing rate per 1,000 patients on the QOF obesity register"
+  ) +
+  theme(
+    axis.text.x = element_text(angle = 90, size = 18),
+    axis.ticks.x = element_line()
+  )
+
+all_england_obesity_plot
+
+ggsave(
+  filename = here::here(
+    "output",
+    "protocol",
+    "all_england_tirzepatide_obesity_plot.png"
+  ),
+  all_england_obesity_plot,
+  dpi = 800,
+  width = 36,
+  height = 30,
+  units = "cm"
+)
+```
+
+Tirzepatide prescribing rates for England per 1,000 obesisty registered patients.
+:::
+
+::: {#suppfig-qof-icb}
+```{r}
+#| fig-width: 35
+#| fig-height: 25
+
+df_tirzepatide_icb_month_qof_icb <- df_tirzepatide_icb_month_qof |>
+  mutate(rateper1000 = rateper1000register)
+
+
+plot4 <- plot_by_icb_sorted_by_region_with_background(
+  df = df_tirzepatide_icb_month_qof_icb,
+  drug = "Tirzepatide",
+  per = "patients on the QOF obesity register",
+  plot_expr = expr(
+    plot_icb_with_background_color_qof(
+      df = df,
+      icb_name = icb_name,
+      x_axis_text = add_x_axis_text,
+      y_axis_text = add_y_axis_text
+    )
+  ),
+  line_legend = get_col_pal_legend(palette_names = "icb_3"),
+  save_png = T,
+  width = 100,
+  height = 80,
+  png_filename = here::here(
+    "output",
+    "protocol",
+    "tirzepitide_icb_obesity_region.png"
+  )
+)
+
+print(plot4[[1]])
+```
+
+Variation of tirzepatide prescribing rates within ICB for `{r} formatted_date(end_date)`, the final month of data. Each dot represents a practice, the intensity of blue indicates the within-ICB decile.
+:::
+
+::: {#suppfig-orlistat-england}
+```{r}
+#| fig-width: 18
+#| fig-height: 15
+
+all_england_plot_orlistat <- ggplot(
+  df_orlistat_england,
+  aes(x = month, y = rateper1000)
+) +
+  geom_line(color = "#e84a5f") +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_diab),
+      linetype = "NICE diabetes guidance"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_ng),
+      linetype = "NICE weight management guidance"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2
+  ) +
+  geom_vline(
+    aes(
+      xintercept = as.POSIXct(date_tirzepatide_enacted),
+      linetype = "Made available for weight management"
+    ),
+    color = "grey40",
+    alpha = 1,
+    linewidth = 1.2,
+  ) +
+  scale_linetype_manual(
+    values = c(
+      "NICE diabetes guidance" = "dotted",
+      "NICE weight management guidance" = "dashed",
+      "Made available for weight management" = "longdash"
+    ),
+    breaks = c(
+      "NICE diabetes guidance",
+      "NICE weight management guidance",
+      "Made available for weight management"
+    )
+  ) +
+  scale_x_date(
+    breaks = plot_date_breaks,
+    labels = date_format("%b %Y")
+  ) +
+  scale_y_continuous(limits = c(0, NA)) +
+  theme_bw() +
+  theme(
+    legend.title = element_blank(),
+    legend.text = element_text(size = text_size),
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    axis.text = element_text(size = text_size),
+    axis.title.y = element_text(size = text_size)
+  ) +
+  guides(
+    color = guide_legend(reverse = TRUE),
+    linetype = guide_legend(
+      nrow = 2,
+      order = 2,
+    ),
+    linewidth = "none",
+    alpha = "none"
+  ) +
+  xlab("") +
+  ylab("Orlistat prescribing rate per 1,000 patients") +
+  theme(
+    axis.text.x = element_text(angle = 90, size = 18),
+    axis.ticks.x = element_line()
+  )
+
+all_england_plot_orlistat
+
+ggsave(
+  filename = here::here(
+    "output",
+    "protocol",
+    "all_england_orlistat.png"
+  ),
+  all_england_plot_orlistat,
+  dpi = 800,
+  width = 36,
+  height = 28,
+  units = "cm"
+)
+```
+
+Orlistat prescribing rates for England per 1,000 obesisty registered patients.
+:::
+
+::: {#suppfig-orlistat-icb}
+```{r}
+#| fig-width: 35
+#| fig-height: 25
+
+orlistat_icb_plot <- plot_by_icb_sorted_by_region_with_background(
+  df = df_orlistat_icb_month,
+  drug = "Orlistat",
+  plot_expr = expr(
+    plot_icb_with_background_color(
+      df = df,
+      icb_name = icb_name,
+      x_axis_text = add_x_axis_text,
+      y_axis_text = add_y_axis_text
+    )
+  ),
+  line_legend = get_col_pal_legend(palette_names = "icb_3"),
+  save_png = T,
+  width = 100,
+  height = 70,
+  png_filename = here::here(
+    "output",
+    "protocol",
+    "orlistat_icb_region.png"
+  )
+)
+
+
+orlistat_icb_plot[[1]]
+```
+
+Orlistat prescribing rates per 1,000 obesisty registered patients by ICB.
+:::
+
+::: {#suppfig-icb-rate-by-rate}
+```{r}
+#| fig-width: 18
+#| fig-height: 15
+
+#### Obesity rate by registered rate ICB-level
+
+df_tirzepatide_qof_plot <- df_tirzepatide_icb_month_qof |>
+  filter(month == end_date_qof) |>
+  mutate(
+    icb_name_region = glue(
+      "{icb_name_pretty(icb_name)}, {icb_name_pretty(region)}"
+    ),
+    icb_name = icb_name_pretty(icb_name)
+  )
+
+ob_reg_plot <- ggplot(
+  df_tirzepatide_qof_plot,
+  aes(x = rateper1000register, y = rateper1000, fill = region)
+) +
+  geom_point(
+    aes(colour = region),
+    size = 3,
+  ) +
+  theme_bw() +
+  theme(
+    legend.title = element_blank(),
+    legend.text = element_text(size = text_size),
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    legend.box = "horizontal",
+    axis.text = element_text(size = text_size),
+    axis.title = element_text(size = text_size)
+  ) +
+  xlab(
+    "Tirzepatide prescribing rate per 1,000 patients on the QOF obesity register"
+  ) +
+  ylab("Tirzepatide prescribing rate per 1,000 registered patients")
+
+ob_reg_plot
+
+ggsave(
+  ob_reg_plot,
+  filename = here::here(
+    "output",
+    "protocol",
+    "registered_by_obesity.png"
+  ),
+  dpi = 600,
+  width = 40,
+  height = 35,
+  units = "cm"
+)
+```
+
+Prescribing rate per 1,000 registered patients by rate per 1,000 obesity registered patient.
+:::
